@@ -242,6 +242,38 @@ body {
   }
 }
 
+/* SETTINGS */
+
+.settings-section {
+  margin: 10px 0 12px;
+  padding: 8px 10px;
+  background: var(--card-bg);
+  border-radius: 16px;
+  border: 1px solid var(--card-border);
+  font-size: 0.8rem;
+}
+
+.settings-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.settings-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.settings-input {
+  width: 90px;
+  padding: 4px 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.8);
+  font-size: 0.8rem;
+}
+
 /* CONTROLS (buttons) */
 
 .controls-section {
