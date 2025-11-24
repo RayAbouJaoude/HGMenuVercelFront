@@ -19,19 +19,11 @@
     </header>
 
     <main class="app-main">
-      <section class="card">
-        <header class="card-header">
-          <h2 class="card-title">Weekly menu</h2>
-          <p class="card-subtitle">
-            Generate and fine-tune REG and HIP menus for this week, then export shareable JPGs.
-          </p>
-        </header>
-
-        <div id="status" class="status">
+      <section id="status" class="status">
         Loading state from Google Sheets...
-      </div>
+      </section>
 
-<section id="summary" class="summary-card" hidden>
+      <section id="summary" class="summary-card" hidden>
         <h2>Week summary</h2>
         <div class="summary-grid">
           <div class="summary-item">
@@ -79,15 +71,7 @@
       </section>
 
       <!-- view toggle (just a visual chip, logic already in JS) -->
-      <section class="view-section">
-        <div class="view-toggle">
-          <span>Highlight:</span>
-          <button id="view-regular" class="btn btn-chip btn-chip-active">
-            Regular
-          </button>
-          <button id="view-hip" class="btn btn-chip">High protein</button>
-        </div>
-      </section>
+
 
       <section id="menu" class="menu-section" hidden>
         <h2 id="menu-heading">This week’s menu</h2>
@@ -95,8 +79,6 @@
           Tap on a slot to choose a plate. Options are filtered by your rules.
         </p>
         <div id="menu-days" class="days-list"></div>
-      </section>
-    
       </section>
     </main>
 
@@ -109,6 +91,7 @@
             ✕
           </button>
         </div>
+        <div id="picker-meta" class="picker-meta"></div>
         <input
           id="picker-search"
           class="picker-search"
@@ -121,9 +104,9 @@
 
     <!-- html2canvas for JPG export -->
     <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
-    <script src="./api.js"></script>
     <script src="./script.js"></script>
 
+    <!-- Hidden container for export rendering -->
     <div
       id="exportCanvasContainer"
       style="

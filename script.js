@@ -1,4 +1,6 @@
-// Menu page logic – uses shared api.js helpers (apiGet / apiPost) for backend calls.
+// === CONFIG: your Apps Script backend URL ===
+const APPS_SCRIPT_BASE =
+  "https://script.google.com/macros/s/AKfycbwFydMflgAKhz01uHKQxMj1IW5f9CDxAWY4mT1xD6QBXI0cUrOTn_TJ1W46lEA_Xvs/exec";
 
 const DEFAULT_SLOTS = ["Breakfast", "Lunch A", "Lunch B", "Dinner", "Snack1", "Snack2"];
 
@@ -7,66 +9,40 @@ let appState = null;
 let controlsWired = false;
 let currentViewProfile = "REG";
 
-// Global debounced menu sync state
-let menuSyncTimeoutId = null;
-let menuSyncInProgress = false;
-
 // Global plate picker state
-
 let platePickerState = null;
 
+// === SIMPLE API HELPERS ===
 
-// Debounced sync of menu to backend (save + eligible map)
-function scheduleMenuSync() {
-  if (!appState) return;
-
-  if (menuSyncTimeoutId) {
-    clearTimeout(menuSyncTimeoutId);
-  }
-
-  menuSyncTimeoutId = setTimeout(async () => {
-    menuSyncTimeoutId = null;
-    try {
-      menuSyncInProgress = true;
-      await saveMenu();
-      await loadEligibleMap();
-      // No re-render here: callers already updated UI optimistically.
-    } catch (err) {
-      console.error(err);
-      setStatus("Error syncing menu: " + (err.message || err));
-    } finally {
-      menuSyncInProgress = false;
-    }
-  }, 400);
+async function apiGet(action) {
+  const url = `${APPS_SCRIPT_BASE}?action=${encodeURIComponent(action)}`;
+  const res = await fetch(url);
+  const json = await res.json();
+  if (!json.ok) throw new Error(json.error || "Unknown error from backend");
+  return json.data;
 }
 
-async function flushMenuSync() {
-  if (!appState) return;
+async function apiPost(action, body) {
+  const url = `${APPS_SCRIPT_BASE}?action=${encodeURIComponent(action)}`;
 
-  if (menuSyncTimeoutId) {
-    clearTimeout(menuSyncTimeoutId);
-    menuSyncTimeoutId = null;
-  }
+  const res = await fetch(url, {
+    method: "POST",
+    body: JSON.stringify(body || {}),
+  });
 
-  if (menuSyncInProgress) {
-    // Let the in-flight sync finish; callers will trigger further syncs if needed.
-    return;
-  }
-
+  const text = await res.text();
+  let json;
   try {
-    menuSyncInProgress = true;
-    await saveMenu();
-    await loadEligibleMap();
-  } catch (err) {
-    console.error(err);
-    setStatus("Error syncing menu: " + (err.message || err));
-  } finally {
-    menuSyncInProgress = false;
+    json = JSON.parse(text);
+  } catch (e) {
+    throw new Error("Invalid JSON from backend: " + text.slice(0, 200));
   }
+
+  if (!json.ok) throw new Error(json.error || "Unknown error from backend");
+  return json.data;
 }
 
 // === UI HELPERS ===
-
 
 function setStatus(message) {
   const el = document.getElementById("status");
@@ -191,9 +167,45 @@ function closePlatePicker() {
 function renderPlatePickerList() {
   const listEl = document.getElementById("picker-list");
   const searchInput = document.getElementById("picker-search");
+  const metaEl = document.getElementById("picker-meta");
   if (!listEl || !platePickerState) return;
 
   const query = (searchInput.value || "").toLowerCase().trim();
+  const options = platePickerState.options || [];
+  const totalCount = options.length;
+
+  // Filter options by search query
+  const filtered = query
+    ? options.filter((p) => {
+        const haystack = [
+          p.name || "",
+          p.base || "",
+          p.family || "",
+          p.protein || "",
+        ]
+          .join(" ")
+          .toLowerCase();
+        return haystack.includes(query);
+      })
+    : options.slice();
+
+  // Update meta info (counts + current selection)
+  if (metaEl) {
+    const currentName = platePickerState.currentName || "";
+    let text;
+    if (!totalCount) {
+      text = "No eligible plates for this slot.";
+    } else if (query) {
+      text = `Showing ${filtered.length} of ${totalCount} plates`;
+    } else {
+      text = `Showing all ${totalCount} eligible plates`;
+    }
+    if (currentName) {
+      text += ` · Current: ${currentName}`;
+    }
+    metaEl.textContent = text;
+  }
+
   listEl.innerHTML = "";
 
   // "Empty" option
@@ -208,26 +220,6 @@ function renderPlatePickerList() {
   });
   listEl.appendChild(emptyItem);
 
-  const options = platePickerState.options || [];
-
-  let filtered = options;
-  if (query) {
-    filtered = options.filter((p) => {
-      const haystack = (
-        (p.name || "") +
-        " " +
-        (p.base || "") +
-        " " +
-        (p.family || "") +
-        " " +
-        (p.protein || "")
-      )
-        .toLowerCase()
-        .trim();
-      return haystack.includes(query);
-    });
-  }
-
   if (!filtered.length) {
     const noItem = document.createElement("div");
     noItem.className = "picker-empty-state";
@@ -236,6 +228,8 @@ function renderPlatePickerList() {
     return;
   }
 
+  const currentName = (platePickerState.currentName || "").toLowerCase();
+
   filtered.forEach((p) => {
     const item = document.createElement("button");
     item.type = "button";
@@ -243,7 +237,7 @@ function renderPlatePickerList() {
 
     const title = document.createElement("div");
     title.className = "picker-item-title";
-    title.textContent = p.name;
+    title.textContent = p.name || "(Untitled plate)";
     item.appendChild(title);
 
     const meta = document.createElement("div");
@@ -254,6 +248,16 @@ function renderPlatePickerList() {
     if (p.protein) bits.push("Prot: " + p.protein);
     meta.textContent = bits.join(" · ");
     item.appendChild(meta);
+
+    const isCurrent =
+      currentName && p.name && p.name.toLowerCase() === currentName;
+    if (isCurrent) {
+      item.classList.add("picker-item-selected");
+      const badge = document.createElement("span");
+      badge.className = "picker-item-badge";
+      badge.textContent = "Currently selected";
+      item.appendChild(badge);
+    }
 
     item.addEventListener("click", async () => {
       const { profile, dayIndex, slot } = platePickerState;
@@ -304,11 +308,6 @@ function buildDayCard(dayNumber, rows) {
   title.className = "day-title";
   title.textContent = `Day ${dayNumber}`;
   header.appendChild(title);
-
-  const chip = document.createElement("div");
-  chip.className = "day-chip";
-  chip.textContent = `${rows.length} slots`;
-  header.appendChild(chip);
 
   // Day-off toggle
   const offWrapper = document.createElement("label");
@@ -550,38 +549,23 @@ async function loadEligibleMap() {
   appState.eligibleMap = data;
 }
 
-async function loadState(allowRetry = true) {
+async function loadState() {
   setStatus("Loading state from Google Sheets...");
-  try {
-    const state = await apiGet("state");
-    appState = state;
+  const state = await apiGet("state");
+  appState = state;
 
-    await loadEligibleMap();
+  await loadEligibleMap();
 
-    setStatus("Loaded from backend.");
-    renderSummary(appState);
-    renderMenu();
-    updateControlsUi();
-  } catch (err) {
-    console.error(err);
-    if (allowRetry) {
-      setStatus("Load failed, retrying...");
-      await new Promise((resolve) => setTimeout(resolve, 500));
-      return loadState(false);
-    }
-    setStatus("Error loading menu: " + (err.message || err));
-    throw err;
-  }
+  setStatus("Loaded from backend.");
+  renderSummary(appState);
+  renderMenu();
+  updateControlsUi();
 }
 
 // === BUTTON HANDLERS ===
 
 async function handleGenerate() {
   try {
-    if (menuSyncTimeoutId) {
-      clearTimeout(menuSyncTimeoutId);
-      menuSyncTimeoutId = null;
-    }
     setStatus("Generating menu (backend rules)...");
     const currentMenu = (appState && appState.menu) || [];
     const newMenu = await apiPost("generatemenu", { menu: currentMenu });
@@ -603,12 +587,6 @@ async function handleGenerate() {
 
 async function handleApply() {
   try {
-    if (menuSyncTimeoutId) {
-      clearTimeout(menuSyncTimeoutId);
-      menuSyncTimeoutId = null;
-    }
-    await flushMenuSync();
-
     if (!appState || !Array.isArray(appState.menu) || !appState.menu.length) {
       setStatus("No menu to apply.");
       return;
@@ -627,10 +605,6 @@ async function handleApply() {
 
 async function handleClear() {
   try {
-    if (menuSyncTimeoutId) {
-      clearTimeout(menuSyncTimeoutId);
-      menuSyncTimeoutId = null;
-    }
     if (!appState || !Array.isArray(appState.menu) || !appState.menu.length) {
       setStatus("No menu to clear.");
       return;
@@ -648,10 +622,6 @@ async function handleClear() {
 
 async function handleUndo() {
   try {
-    if (menuSyncTimeoutId) {
-      clearTimeout(menuSyncTimeoutId);
-      menuSyncTimeoutId = null;
-    }
     if (!appState || !appState.hasUndo) {
       setStatus("Nothing to undo.");
       return;
@@ -712,12 +682,13 @@ async function handleSlotSelectChange(profile, dayIndex, slot, newName) {
       });
     }
 
-    scheduleMenuSync();
+    await saveMenu();
+    await loadEligibleMap();
 
     renderMenu();
     updateControlsUi();
     setStatus("Slot updated.");
-} catch (err) {
+  } catch (err) {
     console.error(err);
     setStatus("Error updating slot: " + (err.message || err));
   }
@@ -735,12 +706,13 @@ async function handleDayOffToggle(dayIndex, isOff) {
       }
     });
 
-    scheduleMenuSync();
+    await saveMenu();
+    await loadEligibleMap();
 
     renderMenu();
     updateControlsUi();
     setStatus(isOff ? "Day marked as off." : "Day re-enabled.");
-} catch (err) {
+  } catch (err) {
     console.error(err);
     setStatus("Error updating day-off state: " + (err.message || err));
   }
