@@ -192,6 +192,7 @@ function renderMenu() {
 function updateControlsUi() {
   const applyBtn = document.getElementById("btn-apply");
   const undoBtn = document.getElementById("btn-undo");
+  const clearBtn = document.getElementById("btn-clear");
   const exportRegBtn = document.getElementById("btn-export-reg");
   const exportHipBtn = document.getElementById("btn-export-hip");
 
@@ -200,6 +201,7 @@ function updateControlsUi() {
   const hasUndo = !!(appState && appState.hasUndo);
 
   if (applyBtn) applyBtn.disabled = !hasMenu;
+  if (clearBtn) clearBtn.disabled = !hasMenu;
 
   if (undoBtn) {
     undoBtn.disabled = !hasUndo;
@@ -217,12 +219,14 @@ function wireControls() {
   const genBtn = document.getElementById("btn-generate");
   const applyBtn = document.getElementById("btn-apply");
   const undoBtn = document.getElementById("btn-undo");
+  const clearBtn = document.getElementById("btn-clear");
   const exportRegBtn = document.getElementById("btn-export-reg");
   const exportHipBtn = document.getElementById("btn-export-hip");
 
   if (genBtn) genBtn.addEventListener("click", handleGenerate);
   if (applyBtn) applyBtn.addEventListener("click", handleApply);
   if (undoBtn) undoBtn.addEventListener("click", handleUndo);
+  if (clearBtn) clearBtn.addEventListener("click", handleClear);
   if (exportRegBtn) exportRegBtn.addEventListener("click", handleExportReg);
   if (exportHipBtn) exportHipBtn.addEventListener("click", handleExportHip);
 }
@@ -273,6 +277,29 @@ async function handleApply() {
   } catch (err) {
     console.error(err);
     setStatus("Error applying menu: " + (err.message || err));
+  }
+}
+
+async function handleClear() {
+  try {
+    if (!appState || !Array.isArray(appState.menu) || !appState.menu.length) {
+      setStatus("No menu to clear.");
+      return;
+    }
+
+    // If you want a browser confirm, uncomment the next 4 lines
+    // const ok = window.confirm("Clear the current menu (and undo state)?");
+    // if (!ok) {
+    //   return;
+    // }
+
+    setStatus("Clearing menu...");
+    await apiPost("clearMenu", {});      // calls action=clearMenu
+    await loadState();                   // refresh state (menu empty, undo gone)
+    setStatus("Menu cleared.");
+  } catch (err) {
+    console.error(err);
+    setStatus("Error clearing menu: " + (err.message || err));
   }
 }
 
