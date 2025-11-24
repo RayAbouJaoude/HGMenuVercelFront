@@ -46,12 +46,6 @@ body {
   font-weight: 600;
 }
 
-.app-subtitle {
-  margin: 4px 0 0;
-  font-size: 0.8rem;
-  color: var(--text-muted);
-}
-
 /* NAV */
 
 .app-nav {
@@ -251,13 +245,10 @@ body {
   color: var(--text-muted);
 }
 
-/* FOOTER */
+/* FOOTER (no longer used, but harmless if left) */
 
 .app-footer {
-  padding: 8px 16px 14px;
-  text-align: center;
-  font-size: 0.7rem;
-  color: var(--text-muted);
+  display: none;
 }
 
 /* RESPONSIVE */
@@ -520,6 +511,11 @@ body {
   justify-content: center;
   padding: 16px;
   z-index: 50;
+}
+
+/* hidden state for backdrop */
+.modal-backdrop-hidden {
+  display: none;
 }
 
 .modal {

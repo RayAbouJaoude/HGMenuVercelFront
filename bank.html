@@ -9,7 +9,6 @@
   <body>
     <header class="app-header">
       <h1>HG Menu Planner</h1>
-      <p class="app-subtitle">Sheets + Apps Script backend · Modern web UI</p>
 
       <nav class="app-nav">
         <a href="index.html" class="app-nav-link">
@@ -67,12 +66,11 @@
       </section>
     </main>
 
-    <footer class="app-footer">
-      <small>Backend: Google Sheets &amp; Apps Script · Frontend: Vercel static site</small>
-    </footer>
-
     <!-- Plate editor modal -->
-    <div id="plate-modal-backdrop" class="modal-backdrop" hidden>
+    <div
+      id="plate-modal-backdrop"
+      class="modal-backdrop modal-backdrop-hidden"
+    >
       <div class="modal">
         <div class="modal-header">
           <h2 id="plate-modal-title" class="modal-title">Add plate</h2>
@@ -163,7 +161,7 @@
       </div>
     </div>
 
-    <!-- Shared backend client -->
+    <!-- Shared backend client (whatever you’re using today; if you have api.js keep this as-is) -->
     <script src="./api.js"></script>
 
     <!-- Page logic -->
