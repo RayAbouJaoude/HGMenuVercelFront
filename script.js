@@ -7,7 +7,10 @@ const DEFAULT_SLOTS = ["Breakfast", "Lunch A", "Lunch B", "Dinner", "Snack1", "S
 // Global app state
 let appState = null;
 let controlsWired = false;
-let currentViewProfile = "REG"; // now only used for highlighting the chip
+let currentViewProfile = "REG";
+
+// Global plate picker state
+let platePickerState = null;
 
 // === SIMPLE API HELPERS ===
 
@@ -94,56 +97,175 @@ function getEligibleOptions(profile, dayIndex, slot) {
   return dayMap[slot] || [];
 }
 
-// Build an input + datalist combo for typing + filtering
-function buildPlateInput(profile, row, dayIndex, slot, dayIsOff) {
+// === PLATE PICKER (overlay with search) ===
+
+function setupPlatePickerOverlay() {
+  const overlay = document.getElementById("plate-picker-overlay");
+  const closeBtn = document.getElementById("picker-close");
+  const searchInput = document.getElementById("picker-search");
+
+  if (!overlay || !closeBtn || !searchInput) return;
+
+  closeBtn.addEventListener("click", () => {
+    closePlatePicker();
+  });
+
+  overlay.addEventListener("click", (e) => {
+    if (e.target === overlay) {
+      closePlatePicker();
+    }
+  });
+
+  searchInput.addEventListener("input", () => {
+    renderPlatePickerList();
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !overlay.classList.contains("hidden")) {
+      closePlatePicker();
+    }
+  });
+}
+
+function openPlatePicker(profile, dayIndex, slot, currentName) {
+  const overlay = document.getElementById("plate-picker-overlay");
+  const titleEl = document.getElementById("picker-title");
+  const searchInput = document.getElementById("picker-search");
+
+  if (!overlay || !titleEl || !searchInput) return;
+
+  const options = getEligibleOptions(profile, dayIndex, slot) || [];
+
+  platePickerState = {
+    profile,
+    dayIndex,
+    slot,
+    currentName: currentName || "",
+    options,
+  };
+
+  const profileLabel = profile === "HIP" ? "High protein" : "Regular";
+  titleEl.textContent = `Day ${dayIndex} – ${slot} (${profileLabel})`;
+
+  searchInput.value = "";
+  renderPlatePickerList();
+
+  overlay.classList.remove("hidden");
+  overlay.setAttribute("aria-hidden", "false");
+  searchInput.focus();
+}
+
+function closePlatePicker() {
+  const overlay = document.getElementById("plate-picker-overlay");
+  if (overlay) {
+    overlay.classList.add("hidden");
+    overlay.setAttribute("aria-hidden", "true");
+  }
+  platePickerState = null;
+}
+
+function renderPlatePickerList() {
+  const listEl = document.getElementById("picker-list");
+  const searchInput = document.getElementById("picker-search");
+  if (!listEl || !platePickerState) return;
+
+  const query = (searchInput.value || "").toLowerCase().trim();
+  listEl.innerHTML = "";
+
+  // "Empty" option
+  const emptyItem = document.createElement("button");
+  emptyItem.type = "button";
+  emptyItem.className = "picker-item picker-item-empty";
+  emptyItem.textContent = "Empty / clear slot";
+  emptyItem.addEventListener("click", async () => {
+    const { profile, dayIndex, slot } = platePickerState;
+    await handleSlotSelectChange(profile, dayIndex, slot, "");
+    closePlatePicker();
+  });
+  listEl.appendChild(emptyItem);
+
+  const options = platePickerState.options || [];
+
+  let filtered = options;
+  if (query) {
+    filtered = options.filter((p) => {
+      const haystack = (
+        (p.name || "") +
+        " " +
+        (p.base || "") +
+        " " +
+        (p.family || "") +
+        " " +
+        (p.protein || "")
+      )
+        .toLowerCase()
+        .trim();
+      return haystack.includes(query);
+    });
+  }
+
+  if (!filtered.length) {
+    const noItem = document.createElement("div");
+    noItem.className = "picker-empty-state";
+    noItem.textContent = "No eligible plates match your filters.";
+    listEl.appendChild(noItem);
+    return;
+  }
+
+  filtered.forEach((p) => {
+    const item = document.createElement("button");
+    item.type = "button";
+    item.className = "picker-item";
+
+    const title = document.createElement("div");
+    title.className = "picker-item-title";
+    title.textContent = p.name;
+    item.appendChild(title);
+
+    const meta = document.createElement("div");
+    meta.className = "picker-item-meta";
+    const bits = [];
+    if (p.base) bits.push(p.base);
+    if (p.family) bits.push(p.family);
+    if (p.protein) bits.push("Prot: " + p.protein);
+    meta.textContent = bits.join(" · ");
+    item.appendChild(meta);
+
+    item.addEventListener("click", async () => {
+      const { profile, dayIndex, slot } = platePickerState;
+      await handleSlotSelectChange(profile, dayIndex, slot, p.name);
+      closePlatePicker();
+    });
+
+    listEl.appendChild(item);
+  });
+}
+
+// Build a clickable control that opens the picker
+function buildPlateControl(profile, row, dayIndex, slot, dayIsOff) {
   const wrapper = document.createElement("div");
-  wrapper.className = "meal-input-wrapper";
+  wrapper.className = "meal-select-wrapper";
 
-  const input = document.createElement("input");
-  input.type = "text";
-  input.className = "meal-input";
-
-  const idSafe = `${profile}-${dayIndex}-${slot.replace(/\s+/g, "_")}`;
-  const listId = `list-${idSafe}`;
-  input.setAttribute("list", listId);
-
-  const datalist = document.createElement("datalist");
-  datalist.id = listId;
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "meal-select-btn";
 
   const currentName =
     profile === "HIP"
       ? (row && row.hipPlateName) || ""
       : (row && row.regularPlateName) || "";
 
-  const eligible = getEligibleOptions(profile, dayIndex, slot) || [];
+  btn.textContent = currentName || "Select plate";
 
-  // Include eligible items as datalist options
-  eligible.forEach((p) => {
-    const opt = document.createElement("option");
-    opt.value = p.name;
-    datalist.appendChild(opt);
-  });
-
-  input.value = currentName || "";
   if (dayIsOff) {
-    input.disabled = true;
+    btn.disabled = true;
+  } else {
+    btn.addEventListener("click", () => {
+      openPlatePicker(profile, dayIndex, slot, currentName);
+    });
   }
 
-  input.addEventListener("change", (e) => {
-    const typed = e.target.value.trim();
-    const eligibleNames = eligible.map((p) => p.name);
-
-    // Only allow blank or eligible names (or keep previous)
-    if (typed === "" || eligibleNames.includes(typed) || typed === currentName) {
-      handleSlotSelectChange(profile, dayIndex, slot, typed);
-    } else {
-      // Reset back to previous if they typed something invalid
-      e.target.value = currentName || "";
-    }
-  });
-
-  wrapper.appendChild(input);
-  wrapper.appendChild(datalist);
+  wrapper.appendChild(btn);
   return wrapper;
 }
 
@@ -244,7 +366,7 @@ function buildDayCard(dayNumber, rows) {
 
     const tdReg = document.createElement("td");
     tdReg.style.padding = "2px 4px";
-    const regInput = buildPlateInput(
+    const regInput = buildPlateControl(
       "REG",
       rowObj,
       dayNumber,
@@ -256,7 +378,7 @@ function buildDayCard(dayNumber, rows) {
 
     const tdHip = document.createElement("td");
     tdHip.style.padding = "2px 4px";
-    const hipInput = buildPlateInput(
+    const hipInput = buildPlateControl(
       "HIP",
       rowObj,
       dayNumber,
@@ -890,6 +1012,7 @@ function renderAndDownloadJpgFromExportData(data) {
 async function boot() {
   try {
     wireControls();
+    setupPlatePickerOverlay();
     await loadState();
   } catch (err) {
     console.error(err);

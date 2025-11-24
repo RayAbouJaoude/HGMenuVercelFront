@@ -8,12 +8,14 @@
   </head>
   <body>
     <header class="app-header">
-      <h1>HG Menu Planner</h1>
-      <nav class="app-nav">
-        <a href="./index.html" class="nav-link nav-link-active">Menu</a>
-        <a href="./bank.html" class="nav-link">Plate bank</a>
-        <a href="./settings.html" class="nav-link">Settings</a>
-      </nav>
+      <div class="app-header-inner">
+        <h1 class="app-title">HG Menu Planner</h1>
+        <nav class="app-nav">
+          <a href="./index.html" class="nav-link nav-link-active">Menu</a>
+          <a href="./bank.html" class="nav-link">Plate bank</a>
+          <a href="./settings.html" class="nav-link">Settings</a>
+        </nav>
+      </div>
     </header>
 
     <main class="app-main">
@@ -47,7 +49,12 @@
       <section class="controls-section">
         <button id="btn-generate" class="btn btn-primary">Generate menu</button>
         <button id="btn-apply" class="btn btn-danger" disabled>Apply menu</button>
-        <button id="btn-undo" class="btn btn-secondary" style="display:none;" disabled>
+        <button
+          id="btn-undo"
+          class="btn btn-secondary"
+          style="display: none"
+          disabled
+        >
           Undo last apply
         </button>
 
@@ -63,33 +70,60 @@
         </button>
       </section>
 
-      <!-- view toggle -->
+      <!-- view toggle (just a visual chip, logic already in JS) -->
       <section class="view-section">
         <div class="view-toggle">
           <span>Highlight:</span>
           <button id="view-regular" class="btn btn-chip btn-chip-active">
             Regular
           </button>
-          <button id="view-hip" class="btn btn-chip">
-            High protein
-          </button>
+          <button id="view-hip" class="btn btn-chip">High protein</button>
         </div>
       </section>
 
       <section id="menu" class="menu-section" hidden>
         <h2 id="menu-heading">This week’s menu</h2>
+        <p class="menu-hint">
+          Tap on a slot to choose a plate. Options are filtered by your rules.
+        </p>
         <div id="menu-days" class="days-list"></div>
       </section>
     </main>
+
+    <!-- GLOBAL PLATE PICKER OVERLAY (for mobile-friendly search + select) -->
+    <div id="plate-picker-overlay" class="picker-overlay hidden" aria-hidden="true">
+      <div class="picker-dialog" role="dialog" aria-modal="true">
+        <div class="picker-header">
+          <div id="picker-title" class="picker-title">Choose plate</div>
+          <button id="picker-close" class="picker-close" type="button">
+            ✕
+          </button>
+        </div>
+        <input
+          id="picker-search"
+          class="picker-search"
+          type="search"
+          placeholder="Type to filter plates..."
+        />
+        <div id="picker-list" class="picker-list"></div>
+      </div>
+    </div>
 
     <!-- html2canvas for JPG export -->
     <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
     <script src="./script.js"></script>
 
-    <!-- Hidden canvas container -->
+    <!-- Hidden container for export rendering -->
     <div
       id="exportCanvasContainer"
-      style="position:fixed; top:-9999px; left:-9999px; width:900px; height:1600px; overflow:hidden;"
+      style="
+        position: fixed;
+        top: -9999px;
+        left: -9999px;
+        width: 900px;
+        height: 1600px;
+        overflow: hidden;
+      "
     ></div>
   </body>
 </html>

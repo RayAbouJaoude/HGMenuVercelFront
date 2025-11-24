@@ -40,19 +40,33 @@ body {
 /* HEADER + NAV */
 
 .app-header {
-  padding: 16px 16px 8px;
-  text-align: center;
+  padding: 16px 16px 0;
 }
 
-.app-header h1 {
+.app-header-inner {
+  max-width: 960px;
+  margin: 0 auto;
+  background: rgba(255, 255, 255, 0.86);
+  border-radius: 999px;
+  border: 1px solid rgba(209, 213, 219, 0.8);
+  padding: 10px 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
+}
+
+.app-title {
   margin: 0;
-  font-size: 1.6rem;
-  letter-spacing: 0.18em;
+  font-size: 1rem;
+  letter-spacing: 0.16em;
   font-weight: 600;
+  text-transform: uppercase;
 }
 
 .app-nav {
-  margin-top: 8px;
   display: inline-flex;
   flex-wrap: wrap;
   justify-content: center;
@@ -66,7 +80,7 @@ body {
   border: 1px solid transparent;
   text-decoration: none;
   color: var(--text-muted);
-  background: rgba(255, 255, 255, 0.6);
+  background: rgba(249, 250, 251, 0.9);
 }
 
 .nav-link-active {
@@ -79,7 +93,7 @@ body {
 
 .app-main {
   flex: 1;
-  padding: 8px 16px 16px;
+  padding: 10px 16px 16px;
   max-width: 960px;
   width: 100%;
   margin: 0 auto;
@@ -197,13 +211,13 @@ body {
   color: var(--text-muted);
 }
 
-/* MEAL INPUTS */
+/* MEAL SELECT (button that opens picker) */
 
-.meal-input-wrapper {
+.meal-select-wrapper {
   width: 100%;
 }
 
-.meal-input {
+.meal-select-btn {
   width: 100%;
   padding: 4px 8px;
   border-radius: 999px;
@@ -211,6 +225,24 @@ body {
   font-size: 0.75rem;
   background: var(--card-subtle);
   color: var(--text-main);
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.meal-select-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* EMPTY */
+
+.empty-menu {
+  margin: 8px 0;
+  font-size: 0.85rem;
+  color: var(--text-muted);
 }
 
 /* DAY OFF */
@@ -223,14 +255,6 @@ body {
   background: var(--danger-soft);
   font-size: 0.8rem;
   color: var(--danger);
-}
-
-/* EMPTY */
-
-.empty-menu {
-  margin: 8px 0;
-  font-size: 0.85rem;
-  color: var(--text-muted);
 }
 
 /* RESPONSIVE */
@@ -335,6 +359,105 @@ body {
   background: var(--accent-soft);
   color: var(--accent);
   border-color: rgba(34, 197, 94, 0.9);
+}
+
+/* PLATE PICKER OVERLAY */
+
+.hidden {
+  display: none;
+}
+
+.picker-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(4px);
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.picker-dialog {
+  width: min(420px, 100%);
+  max-height: 80vh;
+  background: #ffffff;
+  border-radius: 20px;
+  box-shadow: 0 20px 40px rgba(15, 23, 42, 0.35);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.picker-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 14px 6px;
+  border-bottom: 1px solid rgba(209, 213, 219, 0.8);
+}
+
+.picker-title {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.picker-close {
+  border: none;
+  background: transparent;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.picker-search {
+  border: none;
+  border-bottom: 1px solid rgba(209, 213, 219, 0.8);
+  padding: 8px 14px;
+  font-size: 0.8rem;
+  outline: none;
+}
+
+.picker-list {
+  padding: 6px 0;
+  overflow-y: auto;
+  flex: 1;
+}
+
+.picker-item {
+  width: 100%;
+  border: none;
+  background: transparent;
+  text-align: left;
+  padding: 6px 14px;
+  cursor: pointer;
+}
+
+.picker-item:hover {
+  background: rgba(249, 250, 251, 0.9);
+}
+
+.picker-item-title {
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.picker-item-meta {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.picker-item-empty {
+  border-bottom: 1px solid rgba(209, 213, 219, 0.6);
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--danger);
+}
+
+.picker-empty-state {
+  padding: 10px 14px;
+  font-size: 0.8rem;
+  color: var(--text-muted);
 }
 
 /* EXPORT JPG LAYOUT */
