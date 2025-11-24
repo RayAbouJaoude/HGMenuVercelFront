@@ -163,22 +163,6 @@ function buildDayCard(dayNumber, rows, profile) {
   return card;
 }
 
-function renderSettings(state) {
-  const s = state && state.settings;
-  if (!s) return;
-
-  const overrideCheckbox = document.getElementById("settings-menu-override");
-  const numberInput = document.getElementById("settings-menu-number");
-
-  if (overrideCheckbox) {
-    overrideCheckbox.checked = !!s.menuNumberOverride;
-  }
-  if (numberInput) {
-    numberInput.value = s.menuNumber || "";
-    numberInput.disabled = !overrideCheckbox.checked;
-  }
-}
-
 function renderMenu() {
   const menuSection = document.getElementById("menu");
   const container = document.getElementById("menu-days");
@@ -256,8 +240,6 @@ function wireControls() {
   const exportHipBtn = document.getElementById("btn-export-hip");
   const viewRegBtn = document.getElementById("view-regular");
   const viewHipBtn = document.getElementById("view-hip");
-  const saveSettingsBtn = document.getElementById("btn-save-settings");
-  const overrideCheckbox = document.getElementById("settings-menu-override");
 
   if (genBtn) genBtn.addEventListener("click", handleGenerate);
   if (applyBtn) applyBtn.addEventListener("click", handleApply);
@@ -267,12 +249,6 @@ function wireControls() {
   if (exportHipBtn) exportHipBtn.addEventListener("click", handleExportHip);
   if (viewRegBtn) viewRegBtn.addEventListener("click", () => setViewProfile("REG"));
   if (viewHipBtn) viewHipBtn.addEventListener("click", () => setViewProfile("HIP"));
-  if (saveSettingsBtn) {
-    saveSettingsBtn.addEventListener("click", handleSaveSettings);
-  }
-  if (overrideCheckbox) {
-    overrideCheckbox.addEventListener("change", handleOverrideCheckboxChange);
-  }
 }
 
 function setViewProfile(profile) {
@@ -306,64 +282,11 @@ async function loadState() {
   appState = state;
   setStatus("Loaded from backend.");
   renderSummary(appState);
-  renderSettings(appState);
   renderMenu();
   updateControlsUi();
 }
 
 // === BUTTON HANDLERS ===
-
-function handleOverrideCheckboxChange() {
-  const overrideCheckbox = document.getElementById("settings-menu-override");
-  const numberInput = document.getElementById("settings-menu-number");
-  if (!overrideCheckbox || !numberInput) return;
-
-  numberInput.disabled = !overrideCheckbox.checked;
-}
-
-async function handleSaveSettings() {
-  try {
-    const overrideCheckbox = document.getElementById("settings-menu-override");
-    const numberInput = document.getElementById("settings-menu-number");
-    if (!overrideCheckbox || !numberInput) return;
-
-    const override = !!overrideCheckbox.checked;
-    let menuNumber = null;
-
-    if (override) {
-      const val = numberInput.value.trim();
-      if (!val) {
-        setStatus("Please enter a menu number or uncheck override.");
-        return;
-      }
-      const num = Number(val);
-      if (isNaN(num) || num <= 0) {
-        setStatus("Menu number must be a positive number.");
-        return;
-      }
-      menuNumber = num;
-    }
-
-    setStatus("Saving settings...");
-
-    const settingsPayload = {
-      menuNumberOverride: override,
-      menuNumber: menuNumber
-    };
-
-    const updated = await apiPost("saveSettings", { settings: settingsPayload });
-
-    if (!appState) appState = {};
-    appState.settings = updated;
-
-    renderSettings(appState);
-    setStatus("Settings saved.");
-  } catch (err) {
-    console.error(err);
-    setStatus("Error saving settings: " + (err.message || err));
-  }
-}
-
 
 async function handleGenerate() {
   try {
