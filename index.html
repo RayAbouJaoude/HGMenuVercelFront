@@ -8,7 +8,7 @@
   </head>
   <body>
     <header class="app-header">
-      <h1>HG MENU PLANNER</h1>
+      <h1>HG Menu Planner</h1>
       <p class="app-subtitle">Sheets + Apps Script backend · Modern web UI</p>
     </header>
 
@@ -39,12 +39,15 @@
         </div>
       </section>
 
-      <!-- Main controls -->
+      <!-- Controls: generate, save, apply, undo -->
       <section class="controls-section">
         <button id="btn-generate" class="btn btn-primary">
           Generate menu
         </button>
-        <button id="btn-apply" class="btn btn-outline-danger" disabled>
+        <button id="btn-save" class="btn btn-secondary" disabled>
+          Save menu
+        </button>
+        <button id="btn-apply" class="btn btn-danger" disabled>
           Apply menu
         </button>
         <button
@@ -57,23 +60,63 @@
         </button>
       </section>
 
+      <!-- View toggle + export -->
+      <section class="view-section">
+        <div class="view-toggle">
+          <span>View profile:</span>
+          <button
+            id="btn-view-reg"
+            class="btn btn-chip btn-chip-active"
+            type="button"
+          >
+            Regular
+          </button>
+          <button
+            id="btn-view-hip"
+            class="btn btn-chip"
+            type="button"
+          >
+            HIP
+          </button>
+        </div>
+        <div class="export-buttons">
+          <button
+            id="btn-export-reg"
+            class="btn btn-secondary"
+            type="button"
+          >
+            Export REG JPG
+          </button>
+          <button
+            id="btn-export-hip"
+            class="btn btn-secondary"
+            type="button"
+          >
+            Export HIP JPG
+          </button>
+        </div>
+      </section>
+
       <section id="menu" class="menu-section" hidden>
-        <h2>This week’s menu (Regular)</h2>
-        <p class="menu-hint">
-          Generated from the Bank sheet using your rules. Showing only the
-          Regular profile (HIP is still respected for generation and history).
-        </p>
+        <h2 id="menu-title">This week’s menu (Regular)</h2>
         <div id="menu-days" class="days-list">
           <!-- Day cards injected by script.js -->
         </div>
       </section>
+
+      <!-- Hidden canvas used for JPG export -->
+      <canvas
+        id="export-canvas"
+        width="1200"
+        height="1600"
+        style="display: none"
+      ></canvas>
     </main>
 
     <footer class="app-footer">
-      <small
-        >Backend: Google Sheets &amp; Apps Script · Frontend: Static site
-        (Vercel-ready)</small
-      >
+      <small>
+        Backend: Google Sheets &amp; Apps Script · Frontend: Vercel static site
+      </small>
     </footer>
 
     <script src="./script.js"></script>

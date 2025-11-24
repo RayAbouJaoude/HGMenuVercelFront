@@ -299,3 +299,38 @@ body {
   transform: translateY(0);
   box-shadow: 0 4px 10px rgba(15, 23, 42, 0.16);
 }
+
+/* VIEW TOGGLE + EXPORT */
+
+.view-section {
+  margin: 0 0 12px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+}
+
+.view-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.export-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.btn-chip {
+  padding: 4px 10px;
+  font-size: 0.75rem;
+}
+
+.btn-chip-active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: rgba(34, 197, 94, 0.9);
+}
