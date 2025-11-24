@@ -5,6 +5,8 @@
     <title>HG Menu Planner</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="stylesheet" href="./style.css" />
+    <!-- NEW: html2canvas for JPG export -->
+    <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
   </head>
   <body>
     <header class="app-header">
@@ -13,9 +15,7 @@
     </header>
 
     <main class="app-main">
-      <section id="status" class="status">
-        Loading state from Google Sheets...
-      </section>
+      <section id="status" class="status">Loading state from Google Sheets...</section>
 
       <section id="summary" class="summary-card" hidden>
         <h2>Week summary</h2>
@@ -39,84 +39,31 @@
         </div>
       </section>
 
-      <!-- Controls: generate, save, apply, undo -->
+      <!-- Controls -->
       <section class="controls-section">
-        <button id="btn-generate" class="btn btn-primary">
-          Generate menu
-        </button>
-        <button id="btn-save" class="btn btn-secondary" disabled>
-          Save menu
-        </button>
-        <button id="btn-apply" class="btn btn-danger" disabled>
-          Apply menu
-        </button>
-        <button
-          id="btn-undo"
-          class="btn btn-secondary"
-          style="display: none"
-          disabled
-        >
+        <button id="btn-generate" class="btn btn-primary">Generate menu</button>
+        <button id="btn-apply" class="btn btn-danger" disabled>Apply menu</button>
+        <button id="btn-undo" class="btn btn-secondary" style="display:none;" disabled>
           Undo last apply
         </button>
-      </section>
 
-      <!-- View toggle + export -->
-      <section class="view-section">
-        <div class="view-toggle">
-          <span>View profile:</span>
-          <button
-            id="btn-view-reg"
-            class="btn btn-chip btn-chip-active"
-            type="button"
-          >
-            Regular
-          </button>
-          <button
-            id="btn-view-hip"
-            class="btn btn-chip"
-            type="button"
-          >
-            HIP
-          </button>
-        </div>
-        <div class="export-buttons">
-          <button
-            id="btn-export-reg"
-            class="btn btn-secondary"
-            type="button"
-          >
-            Export REG JPG
-          </button>
-          <button
-            id="btn-export-hip"
-            class="btn btn-secondary"
-            type="button"
-          >
-            Export HIP JPG
-          </button>
-        </div>
+        <!-- NEW: export buttons -->
+        <button id="btn-export-reg" class="btn btn-secondary" disabled>
+          Download Regular JPG
+        </button>
+        <button id="btn-export-hip" class="btn btn-secondary" disabled>
+          Download HIP JPG
+        </button>
       </section>
 
       <section id="menu" class="menu-section" hidden>
-        <h2 id="menu-title">This week’s menu (Regular)</h2>
-        <div id="menu-days" class="days-list">
-          <!-- Day cards injected by script.js -->
-        </div>
+        <h2>This week’s menu (Regular)</h2>
+        <div id="menu-days" class="days-list"></div>
       </section>
-
-      <!-- Hidden canvas used for JPG export -->
-      <canvas
-        id="export-canvas"
-        width="1200"
-        height="1600"
-        style="display: none"
-      ></canvas>
     </main>
 
     <footer class="app-footer">
-      <small>
-        Backend: Google Sheets &amp; Apps Script · Frontend: Vercel static site
-      </small>
+      <small>Backend: Google Sheets &amp; Apps Script · Frontend: Vercel static site</small>
     </footer>
 
     <script src="./script.js"></script>
