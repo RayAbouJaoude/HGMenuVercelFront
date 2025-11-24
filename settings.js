@@ -1,62 +1,262 @@
 // settings.js
-// Read-only view of backend settings for now
+// Settings page: edit days, slots, profile flags and per-meal rules.
+
+let settingsState = null;
+let settingsControlsWired = false;
 
 function setStatus(message) {
   const el = document.getElementById("status");
   if (el) el.textContent = message;
 }
 
-function booleanLabel(value) {
-  return value ? "Enabled" : "Disabled";
+function showSettingsError(msg) {
+  const el = document.getElementById("settings-error");
+  if (el) {
+    el.textContent = msg || "";
+  }
 }
 
-function renderSettings(settings) {
-  const card = document.getElementById("settings-card");
-  if (!card) return;
+// --- RENDER ---
 
-  const daysEl = document.getElementById("settings-days");
-  const slotsEl = document.getElementById("settings-slots");
-  const regMeatBEl = document.getElementById("settings-reg-meat-b");
-  const regParityEl = document.getElementById("settings-reg-parity");
-  const regFamilyEl = document.getElementById("settings-reg-family");
-  const hipMeatBEl = document.getElementById("settings-hip-meat-b");
-  const hipFamilyEl = document.getElementById("settings-hip-family");
+function renderSettingsForm(s) {
+  if (!s) return;
 
-  if (daysEl) daysEl.textContent = settings.days ?? "–";
-  if (slotsEl) slotsEl.textContent = (settings.slots || []).join(", ") || "–";
+  showSettingsError("");
 
-  if (regMeatBEl) {
-    regMeatBEl.textContent = booleanLabel(!!settings.allowMeatInLunchB);
+  const daysInput = document.getElementById("settings-days");
+  const slotsTextarea = document.getElementById("settings-slots");
+
+  if (daysInput) {
+    daysInput.value = s.days != null ? s.days : 6;
   }
-  if (regParityEl) {
-    regParityEl.textContent = booleanLabel(!!settings.limitProtein2Days);
+
+  if (slotsTextarea) {
+    const slots = Array.isArray(s.slots) && s.slots.length ? s.slots : [];
+    slotsTextarea.value = slots.join("\n");
   }
-  if (regFamilyEl) {
-    regFamilyEl.textContent = booleanLabel(
-      !!settings.regAvoidSameFamilyConsecutiveDays
+
+  // Regular profile flags
+  const regAllowMeat = document.getElementById(
+    "settings-reg-allowMeatInLunchB"
+  );
+  const regLimitProtein = document.getElementById(
+    "settings-reg-limitProtein2Days"
+  );
+  const regAvoidFamily = document.getElementById("settings-reg-avoidSameFamily");
+
+  if (regAllowMeat) regAllowMeat.checked = !!s.allowMeatInLunchB;
+  if (regLimitProtein) regLimitProtein.checked = !!s.limitProtein2Days;
+  if (regAvoidFamily)
+    regAvoidFamily.checked = !!s.regAvoidSameFamilyConsecutiveDays;
+
+  // HIP flags
+  const hipAllowMeat = document.getElementById(
+    "settings-hip-allowMeatInLunchB"
+  );
+  const hipAvoidFamily = document.getElementById("settings-hip-avoidSameFamily");
+
+  if (hipAllowMeat)
+    hipAllowMeat.checked = !!s.hipAllowMeatInLunchB;
+  if (hipAvoidFamily)
+    hipAvoidFamily.checked = !!s.hipAvoidSameFamilyConsecutiveDays;
+
+  // Per-meal
+  const per = s.perMeal || {};
+
+  function applyPerMeal(key, idKey) {
+    const cfg = per[key] || {};
+    const cooldownEl = document.getElementById(
+      `pm-${idKey}-cooldown`
     );
-  }
-  if (hipMeatBEl) {
-    hipMeatBEl.textContent = booleanLabel(!!settings.hipAllowMeatInLunchB);
-  }
-  if (hipFamilyEl) {
-    hipFamilyEl.textContent = booleanLabel(
-      !!settings.hipAvoidSameFamilyConsecutiveDays
+    const rotateEl = document.getElementById(
+      `pm-${idKey}-rotateByBase`
     );
+    const uniqueEl = document.getElementById(
+      `pm-${idKey}-uniqueByBaseInWeek`
+    );
+
+    if (cooldownEl) {
+      cooldownEl.value =
+        cfg.cooldownWeeks != null ? cfg.cooldownWeeks : 0;
+    }
+    if (rotateEl) {
+      rotateEl.checked = !!cfg.rotateByBase;
+    }
+    if (uniqueEl) {
+      uniqueEl.checked = !!cfg.uniqueByBaseInWeek;
+    }
   }
 
-  card.hidden = false;
+  applyPerMeal("breakfast", "breakfast");
+  applyPerMeal("lunch", "lunch");
+  applyPerMeal("dinner", "dinner");
+  applyPerMeal("snack1", "snack1");
+  applyPerMeal("snack2", "snack2");
 }
+
+// --- READ FORM → SETTINGS OBJECT ---
+
+function parseSlotsFromTextarea(text) {
+  if (!text) return [];
+  return text
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+}
+
+function readSettingsFromForm() {
+  const daysInput = document.getElementById("settings-days");
+  const slotsTextarea = document.getElementById("settings-slots");
+
+  const days = daysInput ? Number(daysInput.value) || 6 : 6;
+  const slots = slotsTextarea
+    ? parseSlotsFromTextarea(slotsTextarea.value)
+    : [];
+
+  const regAllowMeat = document.getElementById(
+    "settings-reg-allowMeatInLunchB"
+  );
+  const regLimitProtein = document.getElementById(
+    "settings-reg-limitProtein2Days"
+  );
+  const regAvoidFamily = document.getElementById("settings-reg-avoidSameFamily");
+
+  const hipAllowMeat = document.getElementById(
+    "settings-hip-allowMeatInLunchB"
+  );
+  const hipAvoidFamily = document.getElementById("settings-hip-avoidSameFamily");
+
+  function readPerMeal(key, idKey) {
+    const cooldownEl = document.getElementById(
+      `pm-${idKey}-cooldown`
+    );
+    const rotateEl = document.getElementById(
+      `pm-${idKey}-rotateByBase`
+    );
+    const uniqueEl = document.getElementById(
+      `pm-${idKey}-uniqueByBaseInWeek`
+    );
+
+    return {
+      cooldownWeeks: cooldownEl ? Number(cooldownEl.value) || 0 : 0,
+      rotateByBase: !!(rotateEl && rotateEl.checked),
+      uniqueByBaseInWeek: !!(uniqueEl && uniqueEl.checked),
+    };
+  }
+
+  const perMeal = {
+    breakfast: readPerMeal("breakfast", "breakfast"),
+    lunch: readPerMeal("lunch", "lunch"),
+    dinner: readPerMeal("dinner", "dinner"),
+    snack1: readPerMeal("snack1", "snack1"),
+    snack2: readPerMeal("snack2", "snack2"),
+  };
+
+  return {
+    days,
+    slots,
+    allowMeatInLunchB: !!(regAllowMeat && regAllowMeat.checked),
+    limitProtein2Days: !!(regLimitProtein && regLimitProtein.checked),
+    regAvoidSameFamilyConsecutiveDays: !!(
+      regAvoidFamily && regAvoidFamily.checked
+    ),
+    hipAllowMeatInLunchB: !!(hipAllowMeat && hipAllowMeat.checked),
+    hipAvoidSameFamilyConsecutiveDays: !!(
+      hipAvoidFamily && hipAvoidFamily.checked
+    ),
+    perMeal,
+  };
+}
+
+// --- CONTROLS ---
+
+function wireSettingsControls() {
+  if (settingsControlsWired) return;
+  settingsControlsWired = true;
+
+  const saveBtn = document.getElementById("settings-save");
+  const revertBtn = document.getElementById("settings-revert");
+
+  if (saveBtn) {
+    saveBtn.addEventListener("click", handleSettingsSave);
+  }
+  if (revertBtn) {
+    revertBtn.addEventListener("click", handleSettingsRevert);
+  }
+}
+
+// --- LOAD ---
 
 async function loadSettings() {
   setStatus("Loading settings...");
+  showSettingsError("");
   const settings = await apiGet("getSettings");
+  settingsState = settings;
+  renderSettingsForm(settingsState);
   setStatus("Settings loaded.");
-  renderSettings(settings);
 }
+
+// --- BUTTON HANDLERS ---
+
+async function handleSettingsSave() {
+  try {
+    showSettingsError("");
+
+    const saveBtn = document.getElementById("settings-save");
+    const revertBtn = document.getElementById("settings-revert");
+    if (saveBtn) {
+      saveBtn.disabled = true;
+      saveBtn.textContent = "Saving...";
+    }
+    if (revertBtn) {
+      revertBtn.disabled = true;
+    }
+
+    const newSettings = readSettingsFromForm();
+    setStatus("Saving settings...");
+
+    const normalized = await apiPost("saveSettings", {
+      settings: newSettings,
+    });
+
+    settingsState = normalized;
+    renderSettingsForm(settingsState);
+    setStatus("Settings saved.");
+  } catch (err) {
+    console.error(err);
+    showSettingsError(
+      err && err.message
+        ? err.message
+        : "Error saving settings. Please try again."
+    );
+    setStatus("Error saving settings.");
+  } finally {
+    const saveBtn = document.getElementById("settings-save");
+    const revertBtn = document.getElementById("settings-revert");
+    if (saveBtn) {
+      saveBtn.disabled = false;
+      saveBtn.textContent = "Save settings";
+    }
+    if (revertBtn) {
+      revertBtn.disabled = false;
+    }
+  }
+}
+
+function handleSettingsRevert() {
+  if (!settingsState) {
+    return;
+  }
+  renderSettingsForm(settingsState);
+  showSettingsError("");
+  setStatus("Changes reverted to last saved settings.");
+}
+
+// --- BOOT ---
 
 async function bootSettings() {
   try {
+    wireSettingsControls();
     await loadSettings();
   } catch (err) {
     console.error(err);

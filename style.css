@@ -25,7 +25,12 @@ body {
   margin: 0;
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
     sans-serif;
-  background: radial-gradient(circle at top, var(--bg-soft) 0, var(--bg) 45%, var(--bg) 100%);
+  background: radial-gradient(
+    circle at top,
+    var(--bg-soft) 0,
+    var(--bg) 45%,
+    var(--bg) 100%
+  );
   color: var(--text-main);
   min-height: 100vh;
   display: flex;
@@ -244,7 +249,7 @@ body {
   color: var(--text-muted);
 }
 
-/* FOOTER (currently unused but kept for future) */
+/* FOOTER (kept for future use) */
 
 .app-footer {
   padding: 8px 16px 14px;
@@ -290,7 +295,8 @@ body {
   gap: 4px;
   background: #e5e7eb;
   color: #111827;
-  transition: background 0.15s ease, transform 0.05s ease, box-shadow 0.15s ease;
+  transition: background 0.15s ease, transform 0.05s ease,
+    box-shadow 0.15s ease;
 }
 
 .btn-primary {
@@ -523,6 +529,90 @@ body {
   margin-top: 4px;
 }
 
+.settings-section h2 {
+  font-size: 1rem;
+  margin: 0 0 4px;
+}
+
+.settings-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.settings-card {
+  background: var(--card-bg);
+  border-radius: 22px;
+  border: 1px solid var(--card-border);
+  padding: 10px 12px;
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.06);
+}
+
+.settings-card h3 {
+  margin: 0 0 6px;
+  font-size: 0.95rem;
+}
+
+.settings-card-hint {
+  margin: 0 0 6px;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.settings-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.settings-permeal-wrapper {
+  overflow-x: auto;
+}
+
+.settings-permeal-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.78rem;
+}
+
+.settings-permeal-table th,
+.settings-permeal-table td {
+  border-bottom: 1px solid rgba(209, 213, 219, 0.6);
+  padding: 4px 6px;
+  text-align: left;
+}
+
+.settings-permeal-table th {
+  font-weight: 600;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  background: #f9fafb;
+}
+
+.settings-permeal-label {
+  font-weight: 600;
+}
+
+.settings-permeal-check {
+  text-align: center;
+}
+
+.settings-actions {
+  margin-top: 10px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.settings-error {
+  margin: 6px 0 0;
+  font-size: 0.75rem;
+  color: var(--danger);
+}
+
+/* Simple data grid (legacy, still usable) */
+
 .settings-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -553,6 +643,10 @@ body {
   gap: 4px;
 }
 
+.field-group-full {
+  grid-column: 1 / -1;
+}
+
 .field-label {
   font-size: 0.75rem;
   color: var(--text-muted);
@@ -572,21 +666,35 @@ body {
   background: #ffffff;
 }
 
+.field-input-small {
+  max-width: 70px;
+}
+
 .field-input:focus {
   outline: none;
   border-color: var(--accent);
   box-shadow: 0 0 0 1px rgba(53, 95, 58, 0.2);
 }
 
+.field-textarea {
+  resize: vertical;
+  min-height: 60px;
+}
+
+.field-help {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
 .field-row {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 2fr);
   gap: 8px;
 }
 
 @media (min-width: 640px) {
   .field-row {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -659,7 +767,7 @@ body {
   gap: 6px;
 }
 
-/* EXPORT JPG LAYOUT (MENU 84 STYLE) */
+/* EXPORT JPG LAYOUT */
 
 .export-root {
   position: fixed;
