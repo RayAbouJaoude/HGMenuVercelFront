@@ -9,12 +9,9 @@ let appState = null;
 let controlsWired = false;
 let currentViewProfile = "REG";
 
-// Debounced menu sync state
-let menuSyncTimeoutId = null;
-let menuSyncInProgress = false;
-
 // Global plate picker state
 let platePickerState = null;
+let menuDirtySinceEligible = false;
 
 // === SIMPLE API HELPERS ===
 
@@ -44,55 +41,6 @@ async function apiPost(action, body) {
 
   if (!json.ok) throw new Error(json.error || "Unknown error from backend");
   return json.data;
-}
-
-// Debounced sync of menu to backend (save + eligible map)
-function scheduleMenuSync() {
-  if (!appState) return;
-
-  if (menuSyncTimeoutId) {
-    clearTimeout(menuSyncTimeoutId);
-  }
-
-  menuSyncTimeoutId = setTimeout(async () => {
-    menuSyncTimeoutId = null;
-    try {
-      menuSyncInProgress = true;
-      await saveMenu();
-      await loadEligibleMap();
-      // UI is already updated optimistically by callers.
-    } catch (err) {
-      console.error(err);
-      setStatus("Error syncing menu: " + (err.message || err));
-    } finally {
-      menuSyncInProgress = false;
-    }
-  }, 300);
-}
-
-async function flushMenuSync() {
-  if (!appState) return;
-
-  if (menuSyncTimeoutId) {
-    clearTimeout(menuSyncTimeoutId);
-    menuSyncTimeoutId = null;
-  }
-
-  if (menuSyncInProgress) {
-    // Let in-flight sync finish naturally.
-    return;
-  }
-
-  try {
-    menuSyncInProgress = true;
-    await saveMenu();
-    await loadEligibleMap();
-  } catch (err) {
-    console.error(err);
-    setStatus("Error syncing menu: " + (err.message || err));
-  } finally {
-    menuSyncInProgress = false;
-  }
 }
 
 // === UI HELPERS ===
@@ -180,7 +128,45 @@ function setupPlatePickerOverlay() {
   });
 }
 
-function openPlatePicker(profile, dayIndex, slot, currentName) {
+async function openPlatePicker(profile, dayIndex, slot, currentName) {
+  const overlay = document.getElementById("plate-picker-overlay");
+  const titleEl = document.getElementById("picker-title");
+  const searchInput = document.getElementById("picker-search");
+
+  if (!overlay || !titleEl || !searchInput) return;
+
+  // Ensure eligible map reflects the latest menu before showing options
+  if (menuDirtySinceEligible) {
+    try {
+      setStatus("Updating suggestions for this slot...");
+      await loadEligibleMap();
+    } catch (err) {
+      console.error(err);
+      setStatus("Error updating suggestions: " + (err.message || err));
+    }
+  }
+
+  const options = getEligibleOptions(profile, dayIndex, slot) || [];
+
+  platePickerState = {
+    profile,
+    dayIndex,
+    slot,
+    currentName: currentName || "",
+    options,
+  };
+
+  const profileLabel = profile === "HIP" ? "High protein" : "Regular";
+  titleEl.textContent = `Day ${dayIndex} – ${slot} (${profileLabel})`;
+
+  searchInput.value = "";
+  renderPlatePickerList();
+
+  overlay.classList.remove("hidden");
+  overlay.setAttribute("aria-hidden", "false");
+  searchInput.focus();
+}
+
   const overlay = document.getElementById("plate-picker-overlay");
   const titleEl = document.getElementById("picker-title");
   const searchInput = document.getElementById("picker-search");
@@ -220,45 +206,9 @@ function closePlatePicker() {
 function renderPlatePickerList() {
   const listEl = document.getElementById("picker-list");
   const searchInput = document.getElementById("picker-search");
-  const metaEl = document.getElementById("picker-meta");
   if (!listEl || !platePickerState) return;
 
   const query = (searchInput.value || "").toLowerCase().trim();
-  const options = platePickerState.options || [];
-  const totalCount = options.length;
-
-  // Filter options by search query
-  const filtered = query
-    ? options.filter((p) => {
-        const haystack = [
-          p.name || "",
-          p.base || "",
-          p.family || "",
-          p.protein || "",
-        ]
-          .join(" ")
-          .toLowerCase();
-        return haystack.includes(query);
-      })
-    : options.slice();
-
-  // Update meta info (counts + current selection)
-  if (metaEl) {
-    const currentName = platePickerState.currentName || "";
-    let text;
-    if (!totalCount) {
-      text = "No eligible plates for this slot.";
-    } else if (query) {
-      text = `Showing ${filtered.length} of ${totalCount} plates`;
-    } else {
-      text = `Showing all ${totalCount} eligible plates`;
-    }
-    if (currentName) {
-      text += ` · Current: ${currentName}`;
-    }
-    metaEl.textContent = text;
-  }
-
   listEl.innerHTML = "";
 
   // "Empty" option
@@ -273,6 +223,26 @@ function renderPlatePickerList() {
   });
   listEl.appendChild(emptyItem);
 
+  const options = platePickerState.options || [];
+
+  let filtered = options;
+  if (query) {
+    filtered = options.filter((p) => {
+      const haystack = (
+        (p.name || "") +
+        " " +
+        (p.base || "") +
+        " " +
+        (p.family || "") +
+        " " +
+        (p.protein || "")
+      )
+        .toLowerCase()
+        .trim();
+      return haystack.includes(query);
+    });
+  }
+
   if (!filtered.length) {
     const noItem = document.createElement("div");
     noItem.className = "picker-empty-state";
@@ -281,8 +251,6 @@ function renderPlatePickerList() {
     return;
   }
 
-  const currentName = (platePickerState.currentName || "").toLowerCase();
-
   filtered.forEach((p) => {
     const item = document.createElement("button");
     item.type = "button";
@@ -290,7 +258,7 @@ function renderPlatePickerList() {
 
     const title = document.createElement("div");
     title.className = "picker-item-title";
-    title.textContent = p.name || "(Untitled plate)";
+    title.textContent = p.name;
     item.appendChild(title);
 
     const meta = document.createElement("div");
@@ -301,16 +269,6 @@ function renderPlatePickerList() {
     if (p.protein) bits.push("Prot: " + p.protein);
     meta.textContent = bits.join(" · ");
     item.appendChild(meta);
-
-    const isCurrent =
-      currentName && p.name && p.name.toLowerCase() === currentName;
-    if (isCurrent) {
-      item.classList.add("picker-item-selected");
-      const badge = document.createElement("span");
-      badge.className = "picker-item-badge";
-      badge.textContent = "Currently selected";
-      item.appendChild(badge);
-    }
 
     item.addEventListener("click", async () => {
       const { profile, dayIndex, slot } = platePickerState;
@@ -361,6 +319,11 @@ function buildDayCard(dayNumber, rows) {
   title.className = "day-title";
   title.textContent = `Day ${dayNumber}`;
   header.appendChild(title);
+
+  const chip = document.createElement("div");
+  chip.className = "day-chip";
+  chip.textContent = `${rows.length} slots`;
+  header.appendChild(chip);
 
   // Day-off toggle
   const offWrapper = document.createElement("label");
@@ -497,9 +460,12 @@ function renderMenu() {
   }
 
   const byDay = groupMenuByDay(menu);
-  const dayNumbers = Object.keys(byDay)
-    .map((n) => Number(n))
-    .sort((a, b) => a - b);
+  const settingsDays =
+    (appState && appState.settings && Number(appState.settings.days)) || 7;
+  const dayNumbers = [];
+  for (let d = 1; d <= settingsDays; d++) {
+    dayNumbers.push(d);
+  }
 
   dayNumbers.forEach((day) => {
     const rows = byDay[day] || [];
@@ -590,16 +556,19 @@ async function saveMenu() {
 async function loadEligibleMap() {
   if (!appState || !Array.isArray(appState.menu)) {
     if (appState) appState.eligibleMap = null;
+    menuDirtySinceEligible = false;
     return;
   }
   const menu = appState.menu || [];
   if (!menu.length) {
     appState.eligibleMap = null;
+    menuDirtySinceEligible = false;
     return;
   }
 
   const data = await apiPost("eligiblemap", { menu });
   appState.eligibleMap = data;
+  menuDirtySinceEligible = false;
 }
 
 async function loadState() {
@@ -735,11 +704,17 @@ async function handleSlotSelectChange(profile, dayIndex, slot, newName) {
       });
     }
 
-    // Optimistic UI update, backend sync is debounced
+    // Persist in background; refresh eligible options on next picker open
+    menuDirtySinceEligible = true;
+    saveMenu().catch((err) => {
+      console.error(err);
+      setStatus("Error saving menu: " + (err.message || err));
+    });
+
     renderMenu();
     updateControlsUi();
     setStatus("Slot updated.");
-    scheduleMenuSync();
+
   } catch (err) {
     console.error(err);
     setStatus("Error updating slot: " + (err.message || err));
@@ -751,24 +726,24 @@ async function handleDayOffToggle(dayIndex, isOff) {
     if (!appState || !Array.isArray(appState.menu)) return;
 
     const di = Number(dayIndex) || 1;
-    const off = !!isOff;
 
     appState.menu.forEach((r) => {
       if (Number(r.dayIndex) === di) {
-        r.isOff = off;
-        if (off) {
-          // When marking a day off, clear its slots so the view updates immediately
-          r.regularPlateName = "";
-          r.hipPlateName = "";
-        }
+        r.isOff = !!isOff;
       }
     });
 
-    // Optimistic UI update, then debounced backend sync
+    // Persist in background; refresh eligible options on next picker open
+    menuDirtySinceEligible = true;
+    saveMenu().catch((err) => {
+      console.error(err);
+      setStatus("Error saving menu: " + (err.message || err));
+    });
+
     renderMenu();
     updateControlsUi();
-    setStatus(off ? "Day marked as off." : "Day re-enabled.");
-    scheduleMenuSync();
+    setStatus(isOff ? "Day marked as off." : "Day re-enabled.");
+
   } catch (err) {
     console.error(err);
     setStatus("Error updating day-off state: " + (err.message || err));
