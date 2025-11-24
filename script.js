@@ -135,7 +135,6 @@ async function openPlatePicker(profile, dayIndex, slot, currentName) {
 
   if (!overlay || !titleEl || !searchInput) return;
 
-<<<<<<< HEAD
   // Ensure eligible map reflects the latest menu before showing options
   if (
     appState &&
@@ -152,47 +151,7 @@ async function openPlatePicker(profile, dayIndex, slot, currentName) {
     }
   }
 
-=======
-  // Ensure eligible map reflects the latest menu before showing options
-  if (menuDirtySinceEligible) {
-    try {
-      setStatus("Updating suggestions for this slot...");
-      await loadEligibleMap();
-    } catch (err) {
-      console.error(err);
-      setStatus("Error updating suggestions: " + (err.message || err));
-    }
-  }
-
->>>>>>> 2678345c8e920295eb29224f9e56c3a220cd9b44
   const options = getEligibleOptions(profile, dayIndex, slot) || [];
-  platePickerState = {
-    profile,
-    dayIndex,
-    slot,
-    currentName: currentName || "",
-    options,
-  };
-
-  const profileLabel = profile === "HIP" ? "High protein" : "Regular";
-  titleEl.textContent = `Day ${dayIndex} – ${slot} (${profileLabel})`;
-
-  searchInput.value = "";
-  renderPlatePickerList();
-
-  overlay.classList.remove("hidden");
-  overlay.setAttribute("aria-hidden", "false");
-  searchInput.focus();
-}
-
-  const overlay = document.getElementById("plate-picker-overlay");
-  const titleEl = document.getElementById("picker-title");
-  const searchInput = document.getElementById("picker-search");
-
-  if (!overlay || !titleEl || !searchInput) return;
-
-  const options = getEligibleOptions(profile, dayIndex, slot) || [];
-
   platePickerState = {
     profile,
     dayIndex,
