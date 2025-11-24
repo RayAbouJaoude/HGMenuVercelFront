@@ -1,13 +1,19 @@
 :root {
-  --bg: #0f172a;
-  --card-bg: #020617;
-  --card-border: #1e293b;
-  --accent: #22c55e;
-  --accent-soft: rgba(34, 197, 94, 0.1);
-  --text-main: #f9fafb;
-  --text-muted: #9ca3af;
-  --chip-bg: #111827;
+  --bg: #f6f3ec;
+  --bg-soft: #ede6db;
+  --card-bg: rgba(255, 255, 255, 0.96);
+  --card-subtle: #fdfaf6;
+  --card-border: #e2d8c7;
+  --accent: #355f3a;
+  --accent-soft: #f0d39c;
+  --text-main: #111827;
+  --text-muted: #6b7280;
+  --chip-bg: #f3e7ce;
+  --danger: #b71c1c;
+  --danger-soft: #ffe5e5;
 }
+
+/* RESET */
 
 *,
 *::before,
@@ -19,7 +25,7 @@ body {
   margin: 0;
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
     sans-serif;
-  background: radial-gradient(circle at top, #0b1120 0, #020617 45%, #020617 100%);
+  background: radial-gradient(circle at top, var(--bg-soft) 0, var(--bg) 45%, var(--bg) 100%);
   color: var(--text-main);
   min-height: 100vh;
   display: flex;
@@ -35,8 +41,9 @@ body {
 
 .app-header h1 {
   margin: 0;
-  font-size: 1.5rem;
-  letter-spacing: 0.04em;
+  font-size: 1.6rem;
+  letter-spacing: 0.18em;
+  font-weight: 600;
 }
 
 .app-subtitle {
@@ -58,23 +65,25 @@ body {
 /* STATUS */
 
 .status {
-  background: rgba(15, 23, 42, 0.8);
+  background: rgba(255, 255, 255, 0.7);
   border-radius: 999px;
   padding: 8px 14px;
   font-size: 0.8rem;
   color: var(--text-muted);
-  border: 1px solid rgba(148, 163, 184, 0.25);
+  border: 1px solid rgba(148, 163, 184, 0.35);
   margin-bottom: 10px;
+  backdrop-filter: blur(6px);
 }
 
 /* SUMMARY CARD */
 
 .summary-card {
-  background: rgba(15, 23, 42, 0.9);
-  border-radius: 16px;
+  background: var(--card-bg);
+  border-radius: 24px;
   padding: 12px 14px 10px;
-  border: 1px solid rgba(148, 163, 184, 0.3);
+  border: 1px solid var(--card-border);
   margin-bottom: 12px;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.06);
 }
 
 .summary-card h2 {
@@ -89,10 +98,10 @@ body {
 }
 
 .summary-item {
-  background: rgba(15, 23, 42, 0.9);
-  border-radius: 12px;
+  background: var(--card-subtle);
+  border-radius: 16px;
   padding: 6px 8px;
-  border: 1px solid rgba(30, 64, 175, 0.4);
+  border: 1px solid rgba(224, 207, 179, 0.8);
 }
 
 .summary-label {
@@ -114,7 +123,13 @@ body {
 
 .menu-section h2 {
   font-size: 1rem;
+  margin: 0 0 4px;
+}
+
+.menu-hint {
   margin: 0 0 8px;
+  font-size: 0.8rem;
+  color: var(--text-muted);
 }
 
 /* DAYS LIST */
@@ -129,12 +144,13 @@ body {
 
 .day-card {
   background: var(--card-bg);
-  border-radius: 18px;
+  border-radius: 28px;
   border: 1px solid var(--card-border);
   padding: 10px 12px;
   display: flex;
   flex-direction: column;
   gap: 6px;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
 }
 
 .day-header {
@@ -152,7 +168,7 @@ body {
   padding: 2px 8px;
   border-radius: 999px;
   font-size: 0.65rem;
-  border: 1px solid rgba(148, 163, 184, 0.4);
+  border: 1px solid rgba(209, 180, 126, 0.9);
   background: var(--chip-bg);
   color: var(--text-muted);
 }
@@ -174,6 +190,7 @@ body {
 .meal-label {
   font-weight: 600;
   color: var(--text-muted);
+  min-width: 70px;
 }
 
 .meal-value {
@@ -185,11 +202,19 @@ body {
 .day-off {
   margin-top: 6px;
   padding: 6px 8px;
-  border-radius: 12px;
-  border: 1px dashed rgba(248, 113, 113, 0.6);
-  background: rgba(127, 29, 29, 0.1);
+  border-radius: 16px;
+  border: 1px dashed rgba(183, 28, 28, 0.6);
+  background: var(--danger-soft);
   font-size: 0.8rem;
-  color: #fecaca;
+  color: var(--danger);
+}
+
+/* EMPTY */
+
+.empty-menu {
+  margin: 8px 0;
+  font-size: 0.85rem;
+  color: var(--text-muted);
 }
 
 /* FOOTER */
@@ -236,34 +261,41 @@ body {
   align-items: center;
   justify-content: center;
   gap: 4px;
-  background: #1f2933;
-  color: #e5e7eb;
-  transition: background 0.15s ease, transform 0.05s ease;
+  background: #e5e7eb;
+  color: #111827;
+  transition: background 0.15s ease, transform 0.05s ease, box-shadow 0.15s ease;
 }
 
 .btn-primary {
-  background: var(--accent-soft);
-  color: var(--accent);
-  border: 1px solid rgba(34, 197, 94, 0.7);
-}
-
-.btn-danger {
-  background: rgba(248, 113, 113, 0.16);
-  color: #fecaca;
-  border: 1px solid rgba(248, 113, 113, 0.7);
+  background: var(--accent);
+  color: #f9fafb;
+  box-shadow: 0 8px 20px rgba(53, 95, 58, 0.35);
 }
 
 .btn-secondary {
-  background: rgba(148, 163, 184, 0.12);
+  background: var(--card-subtle);
   color: var(--text-muted);
   border: 1px solid rgba(148, 163, 184, 0.7);
 }
 
+.btn-outline-danger {
+  background: transparent;
+  color: var(--danger);
+  border: 1px solid rgba(183, 28, 28, 0.5);
+}
+
 .btn:disabled {
-  opacity: 0.5;
+  opacity: 0.55;
   cursor: not-allowed;
+  box-shadow: none;
+}
+
+.btn:not(:disabled):hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.18);
 }
 
 .btn:not(:disabled):active {
-  transform: translateY(1px);
+  transform: translateY(0);
+  box-shadow: 0 4px 10px rgba(15, 23, 42, 0.16);
 }

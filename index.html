@@ -8,12 +8,14 @@
   </head>
   <body>
     <header class="app-header">
-      <h1>HG Menu Planner</h1>
+      <h1>HG MENU PLANNER</h1>
       <p class="app-subtitle">Sheets + Apps Script backend · Modern web UI</p>
     </header>
 
     <main class="app-main">
-      <section id="status" class="status">Loading state from Google Sheets...</section>
+      <section id="status" class="status">
+        Loading state from Google Sheets...
+      </section>
 
       <section id="summary" class="summary-card" hidden>
         <h2>Week summary</h2>
@@ -37,25 +39,30 @@
         </div>
       </section>
 
-      <!-- NEW: control buttons -->
+      <!-- Main controls -->
       <section class="controls-section">
-        <button id="btn-generate" class="btn btn-primary">Generate menu</button>
-        <button id="btn-apply" class="btn btn-danger" disabled>Apply menu</button>
-        <button id="btn-undo" class="btn btn-secondary" style="display:none;" disabled>
+        <button id="btn-generate" class="btn btn-primary">
+          Generate menu
+        </button>
+        <button id="btn-apply" class="btn btn-outline-danger" disabled>
+          Apply menu
+        </button>
+        <button
+          id="btn-undo"
+          class="btn btn-secondary"
+          style="display: none"
+          disabled
+        >
           Undo last apply
         </button>
       </section>
 
       <section id="menu" class="menu-section" hidden>
         <h2>This week’s menu (Regular)</h2>
-        <div id="menu-days" class="days-list">
-          <!-- Day cards injected by script.js -->
-        </div>
-      </section>
-
-
-      <section id="menu" class="menu-section" hidden>
-        <h2>This week’s menu (Regular)</h2>
+        <p class="menu-hint">
+          Generated from the Bank sheet using your rules. Showing only the
+          Regular profile (HIP is still respected for generation and history).
+        </p>
         <div id="menu-days" class="days-list">
           <!-- Day cards injected by script.js -->
         </div>
@@ -63,7 +70,10 @@
     </main>
 
     <footer class="app-footer">
-      <small>Backend: Google Sheets &amp; Apps Script · Frontend: Vercel static site</small>
+      <small
+        >Backend: Google Sheets &amp; Apps Script · Frontend: Static site
+        (Vercel-ready)</small
+      >
     </footer>
 
     <script src="./script.js"></script>

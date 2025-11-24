@@ -37,7 +37,6 @@ async function apiPost(action, body) {
   return json.data;
 }
 
-
 // === UI HELPERS ===
 
 function setStatus(message) {
@@ -167,7 +166,7 @@ function renderMenu() {
 
   const menu = (appState && appState.menu) || [];
   if (!menu.length) {
-    container.innerHTML = "<p>No menu saved yet.</p>";
+    container.innerHTML = "<p class=\"empty-menu\">No menu saved yet.</p>";
     menuSection.hidden = false;
     return;
   }
@@ -194,7 +193,8 @@ function updateControlsUi() {
   const applyBtn = document.getElementById("btn-apply");
   const undoBtn = document.getElementById("btn-undo");
 
-  const hasMenu = !!(appState && Array.isArray(appState.menu) && appState.menu.length);
+  const hasMenu =
+    !!(appState && Array.isArray(appState.menu) && appState.menu.length);
   const hasUndo = !!(appState && appState.hasUndo);
 
   if (applyBtn) applyBtn.disabled = !hasMenu;
@@ -238,7 +238,14 @@ async function handleGenerate() {
     const currentMenu = (appState && appState.menu) || [];
     const newMenu = await apiPost("generateMenu", { menu: currentMenu });
     appState.menu = newMenu;
-    // After generate, undo state doesn't change; keep hasUndo
+
+    // Persist menu in document properties via backend
+    try {
+      await apiPost("saveMenu", { menu: newMenu });
+    } catch (e) {
+      console.warn("Failed to save menu:", e);
+    }
+
     renderMenu();
     updateControlsUi();
     setStatus("Menu generated.");
@@ -250,7 +257,11 @@ async function handleGenerate() {
 
 async function handleApply() {
   try {
-    if (!appState || !Array.isArray(appState.menu) || !appState.menu.length) {
+    if (
+      !appState ||
+      !Array.isArray(appState.menu) ||
+      !appState.menu.length
+    ) {
       setStatus("No menu to apply.");
       return;
     }
@@ -259,6 +270,14 @@ async function handleApply() {
     setStatus(
       `Menu applied. Week ${info.currentWeek}, updated ${info.updatedCount} plates.`
     );
+
+    // Also save menu layout so next load gets the same grid
+    try {
+      await apiPost("saveMenu", { menu: appState.menu });
+    } catch (e) {
+      console.warn("Failed to save menu after apply:", e);
+    }
+
     // After apply, backend updates undo state; reload to pick it up
     await loadState();
   } catch (err) {
