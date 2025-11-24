@@ -49,11 +49,16 @@
         </div>
       </section>
 
+      <section class="controls-section">
+        <button id="btn-add-plate" class="btn btn-primary">
+          Add plate
+        </button>
+      </section>
+
       <section class="bank-section">
         <h2>Plate bank</h2>
         <p class="menu-hint">
-          Read-only list for now. Next steps: add, edit, and toggle active state
-          without bloating the main weekly view.
+          Add, edit, or toggle plates here. This keeps the weekly view focused and clean.
         </p>
 
         <div id="bank-list" class="bank-list">
@@ -65,6 +70,98 @@
     <footer class="app-footer">
       <small>Backend: Google Sheets &amp; Apps Script · Frontend: Vercel static site</small>
     </footer>
+
+    <!-- Plate editor modal -->
+    <div id="plate-modal-backdrop" class="modal-backdrop" hidden>
+      <div class="modal">
+        <div class="modal-header">
+          <h2 id="plate-modal-title" class="modal-title">Add plate</h2>
+          <button id="plate-modal-close" class="modal-close-btn" type="button">×</button>
+        </div>
+
+        <div class="modal-body">
+          <div class="form-grid">
+            <div class="field">
+              <label for="plate-name" class="field-label">Name *</label>
+              <input id="plate-name" class="field-input" type="text" />
+            </div>
+
+            <div class="field field-row">
+              <div class="field">
+                <label for="plate-base" class="field-label">Base</label>
+                <input id="plate-base" class="field-input" type="text" />
+              </div>
+              <div class="field">
+                <label for="plate-family" class="field-label">Family</label>
+                <input id="plate-family" class="field-input" type="text" />
+              </div>
+            </div>
+
+            <div class="field field-row">
+              <div class="field">
+                <label for="plate-protein" class="field-label">Protein</label>
+                <input id="plate-protein" class="field-input" type="text" />
+              </div>
+              <div class="field">
+                <label for="plate-carb" class="field-label">Carb</label>
+                <input id="plate-carb" class="field-input" type="text" />
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="plate-meal-regular" class="field-label">
+                Regular meals * <span class="field-hint">e.g. Breakfast;Lunch A</span>
+              </label>
+              <input
+                id="plate-meal-regular"
+                class="field-input"
+                type="text"
+                placeholder="Breakfast;Lunch A;Dinner"
+              />
+            </div>
+
+            <div class="field">
+              <label for="plate-meal-hip" class="field-label">
+                HIP meals <span class="field-hint">optional</span>
+              </label>
+              <input
+                id="plate-meal-hip"
+                class="field-input"
+                type="text"
+                placeholder="Breakfast;Lunch A;Dinner"
+              />
+            </div>
+
+            <div class="field field-row field-align-middle">
+              <label class="field-label" for="plate-vegetarian">
+                Vegetarian
+              </label>
+              <input id="plate-vegetarian" type="checkbox" />
+            </div>
+
+            <div class="field field-row">
+              <div class="field">
+                <label for="plate-costTier" class="field-label">Cost tier</label>
+                <input id="plate-costTier" class="field-input" type="text" />
+              </div>
+              <div class="field">
+                <label for="plate-complexity" class="field-label">Complexity</label>
+                <input id="plate-complexity" class="field-input" type="text" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button id="plate-cancel-btn" type="button" class="btn btn-secondary">
+            Cancel
+          </button>
+          <button id="plate-save-btn" type="button" class="btn btn-primary">
+            Save plate
+          </button>
+        </div>
+      </div>
+    </div>
 
     <!-- Shared backend client -->
     <script src="./api.js"></script>
