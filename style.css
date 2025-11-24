@@ -380,12 +380,18 @@ body {
 }
 
 .bank-filters {
-  margin: 8px 0 10px;
+  margin: 8px 0 6px;
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
   justify-content: space-between;
+}
+
+.bank-actions-row {
+  margin: 4px 0 10px;
+  display: flex;
+  justify-content: flex-end;
 }
 
 .bank-search-input {
@@ -537,6 +543,120 @@ body {
   .settings-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+/* FORM FIELDS (shared) */
+
+.field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.field-label {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.field-label-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.field-input {
+  padding: 6px 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.8);
+  font-size: 0.8rem;
+  background: #ffffff;
+}
+
+.field-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px rgba(53, 95, 58, 0.2);
+}
+
+.field-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (min-width: 640px) {
+  .field-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* PLATE EDITOR OVERLAY */
+
+.bank-editor-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 10px;
+  z-index: 40;
+}
+
+@media (min-width: 640px) {
+  .bank-editor-overlay {
+    align-items: center;
+  }
+}
+
+.bank-editor-panel {
+  width: 100%;
+  max-width: 480px;
+  background: var(--card-bg);
+  border-radius: 24px 24px 0 0;
+  padding: 14px 14px 10px;
+  box-shadow: 0 20px 40px rgba(15, 23, 42, 0.35);
+}
+
+@media (min-width: 640px) {
+  .bank-editor-panel {
+    border-radius: 24px;
+  }
+}
+
+.bank-editor-header {
+  margin-bottom: 8px;
+}
+
+.bank-editor-title {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.bank-editor-subtitle {
+  margin: 4px 0 0;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.bank-editor-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 0.8rem;
+}
+
+.bank-editor-error {
+  margin: 4px 0 0;
+  font-size: 0.75rem;
+  color: var(--danger);
+}
+
+.bank-editor-footer {
+  margin-top: 10px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
 }
 
 /* EXPORT JPG LAYOUT (MENU 84 STYLE) */
