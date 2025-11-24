@@ -1,9 +1,52 @@
 // bank.js
 // Plate bank page – add/edit/toggle active
 
+// === CONFIG: your Apps Script backend URL (same as script.js) ===
+const APPS_SCRIPT_BASE =
+  "https://script.google.com/macros/s/AKfycbwFydMflgAKhz01uHKQxMj1IW5f9CDxAWY4mT1xD6QBXI0cUrOTn_TJ1W46lEA_Xvs/exec";
+
+// === SIMPLE API HELPERS (local to plate bank) ===
+
+async function apiGet(action) {
+  const url = `${APPS_SCRIPT_BASE}?action=${encodeURIComponent(action)}`;
+  const res = await fetch(url);
+  const json = await res.json();
+  if (!json.ok) {
+    throw new Error(json.error || "Unknown error from backend");
+  }
+  return json.data;
+}
+
+async function apiPost(action, body) {
+  const url = `${APPS_SCRIPT_BASE}?action=${encodeURIComponent(action)}`;
+
+  const res = await fetch(url, {
+    method: "POST",
+    // no custom headers → avoids CORS preflight
+    body: JSON.stringify(body || {}),
+  });
+
+  const text = await res.text();
+  let json;
+  try {
+    json = JSON.parse(text);
+  } catch (e) {
+    throw new Error("Invalid JSON from backend: " + text.slice(0, 200));
+  }
+
+  if (!json.ok) {
+    throw new Error(json.error || "Unknown error from backend");
+  }
+  return json.data;
+}
+
+// === STATE ===
+
 let bankState = null;
 let modalMode = "add"; // "add" or "edit"
 let editingOriginalName = null;
+
+// === UI HELPERS ===
 
 function setStatus(message) {
   const el = document.getElementById("status");
@@ -288,7 +331,7 @@ function wireBankControls() {
 
 async function bootBank() {
   try {
-    // make absolutely sure the modal starts closed
+    // ensure the modal starts closed
     closePlateModal();
 
     wireBankControls();
