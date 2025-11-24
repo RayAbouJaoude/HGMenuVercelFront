@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>HG Menu Planner</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header class="app-header">
+      <h1>HG Menu Planner</h1>
+      <p class="app-subtitle">Sheets + Apps Script backend · Modern web UI</p>
+    </header>
+
+    <main class="app-main">
+      <section id="status" class="status">Loading state from Google Sheets...</section>
+
+      <section id="summary" class="summary-card" hidden>
+        <h2>Week summary</h2>
+        <div class="summary-grid">
+          <div class="summary-item">
+            <span class="summary-label">Current week</span>
+            <span id="summary-week" class="summary-value">–</span>
+          </div>
+          <div class="summary-item">
+            <span class="summary-label">Plates in bank</span>
+            <span id="summary-plates" class="summary-value">–</span>
+          </div>
+          <div class="summary-item">
+            <span class="summary-label">Menu rows</span>
+            <span id="summary-menu" class="summary-value">–</span>
+          </div>
+          <div class="summary-item">
+            <span class="summary-label">Undo available</span>
+            <span id="summary-undo" class="summary-value">–</span>
+          </div>
+        </div>
+      </section>
+
+      <section id="menu" class="menu-section" hidden>
+        <h2>This week’s menu (Regular)</h2>
+        <div id="menu-days" class="days-list">
+          <!-- Day cards injected by script.js -->
+        </div>
+      </section>
+    </main>
+
+    <footer class="app-footer">
+      <small>Backend: Google Sheets &amp; Apps Script · Frontend: Vercel static site</small>
+    </footer>
+
+    <script src="./script.js"></script>
+  </body>
+</html>
