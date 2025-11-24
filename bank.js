@@ -658,9 +658,9 @@ function wireBankControls() {
   if (bankControlsWired) return;
   bankControlsWired = true;
 
-  const searchInput = document.getElementById("bank-search");
+  const searchInput = document.getElementById("bank-filter-input");
   const showInactiveInput = document.getElementById("bank-show-inactive");
-  const addBtn = document.getElementById("bank-add-btn");
+  const addBtn = document.getElementById("bank-add-plate");
 
   if (searchInput) {
     searchInput.addEventListener("input", (e) => {
@@ -668,6 +668,20 @@ function wireBankControls() {
       renderBankList();
     });
   }
+
+  if (showInactiveInput) {
+    showInactiveInput.addEventListener("change", (e) => {
+      bankShowInactive = !!e.target.checked;
+      renderBankList();
+    });
+  }
+
+  if (addBtn) {
+    addBtn.addEventListener("click", () => {
+      openPlateEditor("add", null);
+    });
+  }
+}
 
   if (showInactiveInput) {
     showInactiveInput.addEventListener("change", (e) => {

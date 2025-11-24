@@ -35,6 +35,7 @@ body {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
+  overflow-y: scroll;
 }
 
 /* HEADER + NAV */
@@ -101,10 +102,9 @@ body {
 
 /* STATUS */
 
-.status-bar { /* alias for older markup */ }
 
 
-.status {
+.status, .status-bar {
   background: rgba(255, 255, 255, 0.7);
   border-radius: 999px;
   padding: 8px 14px;
@@ -578,13 +578,7 @@ body {
   margin-top: 24px;
 }
 
+
 .status-bar {
-  background: rgba(255, 255, 255, 0.7);
-  border-radius: 999px;
-  padding: 8px 14px;
-  font-size: 0.8rem;
-  color: var(--text-muted);
-  border: 1px solid rgba(148, 163, 184, 0.35);
-  margin-bottom: 10px;
-  backdrop-filter: blur(6px);
+  composes: status;
 }

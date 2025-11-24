@@ -19,11 +19,19 @@
     </header>
 
     <main class="app-main">
-      <section id="status" class="status">
-        Loading state from Google Sheets...
-      </section>
+      <section class="card">
+        <header class="card-header">
+          <h2 class="card-title">Weekly menu</h2>
+          <p class="card-subtitle">
+            Generate and fine-tune REG and HIP menus for this week, then export shareable JPGs.
+          </p>
+        </header>
 
-      <section id="summary" class="summary-card" hidden>
+        <div id="status" class="status">
+        Loading state from Google Sheets...
+      </div>
+
+<section id="summary" class="summary-card" hidden>
         <h2>Week summary</h2>
         <div class="summary-grid">
           <div class="summary-item">
@@ -87,6 +95,8 @@
           Tap on a slot to choose a plate. Options are filtered by your rules.
         </p>
         <div id="menu-days" class="days-list"></div>
+      </section>
+    
       </section>
     </main>
 

@@ -550,17 +550,28 @@ async function loadEligibleMap() {
   appState.eligibleMap = data;
 }
 
-async function loadState() {
+async function loadState(allowRetry = true) {
   setStatus("Loading state from Google Sheets...");
-  const state = await apiGet("state");
-  appState = state;
+  try {
+    const state = await apiGet("state");
+    appState = state;
 
-  await loadEligibleMap();
+    await loadEligibleMap();
 
-  setStatus("Loaded from backend.");
-  renderSummary(appState);
-  renderMenu();
-  updateControlsUi();
+    setStatus("Loaded from backend.");
+    renderSummary(appState);
+    renderMenu();
+    updateControlsUi();
+  } catch (err) {
+    console.error(err);
+    if (allowRetry) {
+      setStatus("Load failed, retrying...");
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      return loadState(false);
+    }
+    setStatus("Error loading menu: " + (err.message || err));
+    throw err;
+  }
 }
 
 // === BUTTON HANDLERS ===
