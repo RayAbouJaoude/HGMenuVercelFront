@@ -7,11 +7,66 @@ let appState = null;
 let controlsWired = false;
 let currentViewProfile = "REG";
 
+// Global debounced menu sync state
+let menuSyncTimeoutId = null;
+let menuSyncInProgress = false;
+
 // Global plate picker state
+
 let platePickerState = null;
 
 
+// Debounced sync of menu to backend (save + eligible map)
+function scheduleMenuSync() {
+  if (!appState) return;
+
+  if (menuSyncTimeoutId) {
+    clearTimeout(menuSyncTimeoutId);
+  }
+
+  menuSyncTimeoutId = setTimeout(async () => {
+    menuSyncTimeoutId = null;
+    try {
+      menuSyncInProgress = true;
+      await saveMenu();
+      await loadEligibleMap();
+      // No re-render here: callers already updated UI optimistically.
+    } catch (err) {
+      console.error(err);
+      setStatus("Error syncing menu: " + (err.message || err));
+    } finally {
+      menuSyncInProgress = false;
+    }
+  }, 400);
+}
+
+async function flushMenuSync() {
+  if (!appState) return;
+
+  if (menuSyncTimeoutId) {
+    clearTimeout(menuSyncTimeoutId);
+    menuSyncTimeoutId = null;
+  }
+
+  if (menuSyncInProgress) {
+    // Let the in-flight sync finish; callers will trigger further syncs if needed.
+    return;
+  }
+
+  try {
+    menuSyncInProgress = true;
+    await saveMenu();
+    await loadEligibleMap();
+  } catch (err) {
+    console.error(err);
+    setStatus("Error syncing menu: " + (err.message || err));
+  } finally {
+    menuSyncInProgress = false;
+  }
+}
+
 // === UI HELPERS ===
+
 
 function setStatus(message) {
   const el = document.getElementById("status");
@@ -512,6 +567,10 @@ async function loadState() {
 
 async function handleGenerate() {
   try {
+    if (menuSyncTimeoutId) {
+      clearTimeout(menuSyncTimeoutId);
+      menuSyncTimeoutId = null;
+    }
     setStatus("Generating menu (backend rules)...");
     const currentMenu = (appState && appState.menu) || [];
     const newMenu = await apiPost("generatemenu", { menu: currentMenu });
@@ -533,6 +592,12 @@ async function handleGenerate() {
 
 async function handleApply() {
   try {
+    if (menuSyncTimeoutId) {
+      clearTimeout(menuSyncTimeoutId);
+      menuSyncTimeoutId = null;
+    }
+    await flushMenuSync();
+
     if (!appState || !Array.isArray(appState.menu) || !appState.menu.length) {
       setStatus("No menu to apply.");
       return;
@@ -551,6 +616,10 @@ async function handleApply() {
 
 async function handleClear() {
   try {
+    if (menuSyncTimeoutId) {
+      clearTimeout(menuSyncTimeoutId);
+      menuSyncTimeoutId = null;
+    }
     if (!appState || !Array.isArray(appState.menu) || !appState.menu.length) {
       setStatus("No menu to clear.");
       return;
@@ -568,6 +637,10 @@ async function handleClear() {
 
 async function handleUndo() {
   try {
+    if (menuSyncTimeoutId) {
+      clearTimeout(menuSyncTimeoutId);
+      menuSyncTimeoutId = null;
+    }
     if (!appState || !appState.hasUndo) {
       setStatus("Nothing to undo.");
       return;
@@ -628,13 +701,12 @@ async function handleSlotSelectChange(profile, dayIndex, slot, newName) {
       });
     }
 
-    await saveMenu();
-    await loadEligibleMap();
+    scheduleMenuSync();
 
     renderMenu();
     updateControlsUi();
     setStatus("Slot updated.");
-  } catch (err) {
+} catch (err) {
     console.error(err);
     setStatus("Error updating slot: " + (err.message || err));
   }
@@ -652,13 +724,12 @@ async function handleDayOffToggle(dayIndex, isOff) {
       }
     });
 
-    await saveMenu();
-    await loadEligibleMap();
+    scheduleMenuSync();
 
     renderMenu();
     updateControlsUi();
     setStatus(isOff ? "Day marked as off." : "Day re-enabled.");
-  } catch (err) {
+} catch (err) {
     console.error(err);
     setStatus("Error updating day-off state: " + (err.message || err));
   }
