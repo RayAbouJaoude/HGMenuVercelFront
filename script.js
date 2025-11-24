@@ -2,7 +2,12 @@
 const APPS_SCRIPT_BASE =
   "https://script.google.com/macros/s/AKfycbwFydMflgAKhz01uHKQxMj1IW5f9CDxAWY4mT1xD6QBXI0cUrOTn_TJ1W46lEA_Xvs/exec";
 
+// Global app state (mirrors what backend returns from action=state)
+let appState = null;
+let controlsWired = false;
+
 // === SIMPLE API HELPERS ===
+
 async function apiGet(action) {
   const url = `${APPS_SCRIPT_BASE}?action=${encodeURIComponent(action)}`;
   const res = await fetch(url);
@@ -11,7 +16,19 @@ async function apiGet(action) {
   return json.data;
 }
 
-// === RENDERING ===
+async function apiPost(action, body) {
+  const url = `${APPS_SCRIPT_BASE}?action=${encodeURIComponent(action)}`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body || {}),
+  });
+  const json = await res.json();
+  if (!json.ok) throw new Error(json.error || "Unknown error from backend");
+  return json.data;
+}
+
+// === UI HELPERS ===
 
 function setStatus(message) {
   const el = document.getElementById("status");
@@ -45,7 +62,7 @@ function groupMenuByDay(menu) {
   return byDay;
 }
 
-function buildDayCard(dayNumber, rows, platesByName) {
+function buildDayCard(dayNumber, rows) {
   const card = document.createElement("article");
   card.className = "day-card";
 
@@ -103,7 +120,6 @@ function buildDayCard(dayNumber, rows, platesByName) {
     meals.appendChild(line);
   }
 
-  // Breakfast, Lunch, Dinner, Snacks
   const breakfast = bySlot["Breakfast"] || "";
   const lunchA = bySlot["Lunch A"] || "";
   const lunchB = bySlot["Lunch B"] || "";
@@ -122,7 +138,6 @@ function buildDayCard(dayNumber, rows, platesByName) {
   if (snack1) addMealLine("Snack 1", snack1);
   if (snack2) addMealLine("Snack 2", snack2);
 
-  // If absolutely no meals, show day off block
   if (!breakfast && !lunchText && !dinner && !snack1 && !snack2) {
     const off = document.createElement("div");
     off.className = "day-off";
@@ -135,22 +150,17 @@ function buildDayCard(dayNumber, rows, platesByName) {
   return card;
 }
 
-function renderMenu(state) {
+function renderMenu() {
   const menuSection = document.getElementById("menu");
   const container = document.getElementById("menu-days");
   if (!menuSection || !container) return;
 
-  const menu = state.menu || [];
+  const menu = (appState && appState.menu) || [];
   if (!menu.length) {
     container.innerHTML = "<p>No menu saved yet.</p>";
     menuSection.hidden = false;
     return;
   }
-
-  const platesByName = {};
-  (state.plates || []).forEach((p) => {
-    if (p && p.name) platesByName[p.name] = p;
-  });
 
   const byDay = groupMenuByDay(menu);
   const dayNumbers = Object.keys(byDay)
@@ -161,23 +171,117 @@ function renderMenu(state) {
 
   dayNumbers.forEach((day) => {
     const rows = byDay[day] || [];
-    const card = buildDayCard(day, rows, platesByName);
+    const card = buildDayCard(day, rows);
     container.appendChild(card);
   });
 
   menuSection.hidden = false;
 }
 
+// === CONTROLS (buttons) ===
+
+function updateControlsUi() {
+  const applyBtn = document.getElementById("btn-apply");
+  const undoBtn = document.getElementById("btn-undo");
+
+  const hasMenu = !!(appState && Array.isArray(appState.menu) && appState.menu.length);
+  const hasUndo = !!(appState && appState.hasUndo);
+
+  if (applyBtn) applyBtn.disabled = !hasMenu;
+
+  if (undoBtn) {
+    undoBtn.disabled = !hasUndo;
+    undoBtn.style.display = hasUndo ? "inline-flex" : "none";
+  }
+}
+
+function wireControls() {
+  if (controlsWired) return;
+  controlsWired = true;
+
+  const genBtn = document.getElementById("btn-generate");
+  const applyBtn = document.getElementById("btn-apply");
+  const undoBtn = document.getElementById("btn-undo");
+
+  if (genBtn) genBtn.addEventListener("click", handleGenerate);
+  if (applyBtn) applyBtn.addEventListener("click", handleApply);
+  if (undoBtn) undoBtn.addEventListener("click", handleUndo);
+}
+
+// === LOAD STATE ===
+
+async function loadState() {
+  setStatus("Loading state from Google Sheets...");
+  const state = await apiGet("state");
+  appState = state;
+  setStatus("Loaded from backend.");
+  renderSummary(appState);
+  renderMenu();
+  updateControlsUi();
+}
+
+// === BUTTON HANDLERS ===
+
+async function handleGenerate() {
+  try {
+    setStatus("Generating menu (backend rules)...");
+    const currentMenu = (appState && appState.menu) || [];
+    const newMenu = await apiPost("generateMenu", { menu: currentMenu });
+    appState.menu = newMenu;
+    // After generate, undo state doesn't change; keep hasUndo
+    renderMenu();
+    updateControlsUi();
+    setStatus("Menu generated.");
+  } catch (err) {
+    console.error(err);
+    setStatus("Error generating menu: " + (err.message || err));
+  }
+}
+
+async function handleApply() {
+  try {
+    if (!appState || !Array.isArray(appState.menu) || !appState.menu.length) {
+      setStatus("No menu to apply.");
+      return;
+    }
+    setStatus("Applying menu (updating history in Sheet)...");
+    const info = await apiPost("applyMenu", { menu: appState.menu });
+    setStatus(
+      `Menu applied. Week ${info.currentWeek}, updated ${info.updatedCount} plates.`
+    );
+    // After apply, backend updates undo state; reload to pick it up
+    await loadState();
+  } catch (err) {
+    console.error(err);
+    setStatus("Error applying menu: " + (err.message || err));
+  }
+}
+
+async function handleUndo() {
+  try {
+    if (!appState || !appState.hasUndo) {
+      setStatus("Nothing to undo.");
+      return;
+    }
+    setStatus("Undoing last apply...");
+    const info = await apiPost("undoMenu", {});
+    setStatus(
+      `Undo complete. Restored ${info.restoredCount} plates. Current week: ${info.currentWeek}.`
+    );
+    // Backend removed undo state; reload so UI reflects it
+    await loadState();
+  } catch (err) {
+    console.error(err);
+    setStatus("Error undoing: " + (err.message || err));
+  }
+}
+
 // === BOOT ===
 
 async function boot() {
   try {
-    setStatus("Loading state from Google Sheets...");
-    const state = await apiGet("state");
-    setStatus("Loaded from backend.");
-
-    renderSummary(state);
-    renderMenu(state);
+    wireControls();
+    await loadState();
   } catch (err) {
     console.error(err);
     setStatus("Error: " + (err.message || err));

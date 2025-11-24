@@ -37,6 +37,23 @@
         </div>
       </section>
 
+      <!-- NEW: control buttons -->
+      <section class="controls-section">
+        <button id="btn-generate" class="btn btn-primary">Generate menu</button>
+        <button id="btn-apply" class="btn btn-danger" disabled>Apply menu</button>
+        <button id="btn-undo" class="btn btn-secondary" style="display:none;" disabled>
+          Undo last apply
+        </button>
+      </section>
+
+      <section id="menu" class="menu-section" hidden>
+        <h2>This week’s menu (Regular)</h2>
+        <div id="menu-days" class="days-list">
+          <!-- Day cards injected by script.js -->
+        </div>
+      </section>
+
+
       <section id="menu" class="menu-section" hidden>
         <h2>This week’s menu (Regular)</h2>
         <div id="menu-days" class="days-list">
