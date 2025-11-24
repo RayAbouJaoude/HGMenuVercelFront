@@ -10,13 +10,11 @@ async function apiGet(action) {
   const url = `${APPS_SCRIPT_BASE}?action=${encodeURIComponent(action)}`;
   const res = await fetch(url);
   const json = await res.json();
-  if (!json.ok) {
-    throw new Error(json.error || "Unknown error from backend");
-  }
+  if (!json.ok) throw new Error(json.error || "Unknown error from backend");
   return json.data;
 }
 
-// Simple POST: ?action=..., body as JSON, no custom headers (avoids CORS preflight)
+// Simple POST: ?action=..., body as JSON
 async function apiPost(action, body) {
   const url = `${APPS_SCRIPT_BASE}?action=${encodeURIComponent(action)}`;
 
@@ -33,8 +31,6 @@ async function apiPost(action, body) {
     throw new Error("Invalid JSON from backend: " + text.slice(0, 200));
   }
 
-  if (!json.ok) {
-    throw new Error(json.error || "Unknown error from backend");
-  }
+  if (!json.ok) throw new Error(json.error || "Unknown error from backend");
   return json.data;
 }

@@ -11,63 +11,55 @@
       <div class="app-header-inner">
         <h1 class="app-title">HG Menu Planner</h1>
         <nav class="app-nav">
-          <a href="./index.html" class="nav-link nav-link-active">Menu</a>
-          <a href="./bank.html" class="nav-link">Plate bank</a>
+          <a href="./index.html" class="nav-link">Menu</a>
+          <a href="./bank.html" class="nav-link nav-link-active">Plate bank</a>
           <a href="./settings.html" class="nav-link">Settings</a>
         </nav>
       </div>
     </header>
+
     <main class="app-main">
-      <section id="status" class="status">Loading plate bank...</section>
+      <section class="card">
+        <header class="card-header">
+          <h2 class="card-title">Plate bank</h2>
+          <p class="card-subtitle">
+            Manage your full plate list, tags and active/inactive status. These
+            plates are used by the menu generator.
+          </p>
+        </header>
 
-      <section id="bank-summary" class="summary-card" hidden>
-        <h2>Bank overview</h2>
-        <div class="summary-grid">
-          <div class="summary-item">
-            <span class="summary-label">Total plates</span>
-            <span id="bank-count-total" class="summary-value">–</span>
-          </div>
-          <div class="summary-item">
-            <span class="summary-label">Active plates</span>
-            <span id="bank-count-active" class="summary-value">–</span>
-          </div>
-          <div class="summary-item">
-            <span class="summary-label">Inactive plates</span>
-            <span id="bank-count-inactive" class="summary-value">–</span>
-          </div>
-          <div class="summary-item">
-            <span class="summary-label">Current week</span>
-            <span id="bank-week" class="summary-value">–</span>
-          </div>
-        </div>
-      </section>
+        <div id="status" class="status-bar">Ready.</div>
 
-      <section class="bank-section">
-        <h2>Plate bank</h2>
-        <p class="menu-hint">
-          Browse, add and edit plates. Active plates are used when generating
-          menus.
-        </p>
+        <section class="bank-summary" id="bank-summary">
+          <!-- Summary rendered by bank.js -->
+        </section>
 
-        <div class="bank-filters">
-          <input
-            id="bank-search"
-            class="bank-search-input"
-            type="search"
-            placeholder="Search by name, base, family..."
-            autocomplete="off"
-          />
-          <label class="bank-filter-toggle">
-            <input type="checkbox" id="bank-show-inactive" />
-            <span>Show inactive</span>
-          </label>
-        </div>
+        <section class="bank-controls">
+          <div class="bank-filter">
+            <label class="field-label" for="bank-filter-input">
+              Search plates
+            </label>
+            <input
+              id="bank-filter-input"
+              type="text"
+              class="input"
+              placeholder="Search by name, tag, protein, carb..."
+            />
+          </div>
 
-        <div class="bank-actions-row">
-          <button id="bank-add-btn" class="btn btn-primary btn-sm">
-            Add plate
-          </button>
-        </div>
+          <div class="bank-toggle">
+            <label class="checkbox">
+              <input id="bank-show-inactive" type="checkbox" />
+              <span>Show inactive plates</span>
+            </label>
+          </div>
+
+          <div class="bank-actions">
+            <button id="bank-add-plate" class="btn btn-primary">
+              + Add plate
+            </button>
+          </div>
+        </section>
 
         <div id="bank-list" class="bank-list">
           <!-- plate rows rendered by bank.js -->
