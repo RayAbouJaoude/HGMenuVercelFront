@@ -135,6 +135,24 @@ async function openPlatePicker(profile, dayIndex, slot, currentName) {
 
   if (!overlay || !titleEl || !searchInput) return;
 
+<<<<<<< HEAD
+  // Ensure eligible map reflects the latest menu before showing options
+  if (
+    appState &&
+    Array.isArray(appState.menu) &&
+    appState.menu.length &&
+    (!appState.eligibleMap || menuDirtySinceEligible)
+  ) {
+    try {
+      setStatus("Updating suggestions for this slot...");
+      await loadEligibleMap();
+    } catch (err) {
+      console.error(err);
+      setStatus("Error updating suggestions: " + (err.message || err));
+    }
+  }
+
+=======
   // Ensure eligible map reflects the latest menu before showing options
   if (menuDirtySinceEligible) {
     try {
@@ -145,6 +163,33 @@ async function openPlatePicker(profile, dayIndex, slot, currentName) {
       setStatus("Error updating suggestions: " + (err.message || err));
     }
   }
+
+>>>>>>> 2678345c8e920295eb29224f9e56c3a220cd9b44
+  const options = getEligibleOptions(profile, dayIndex, slot) || [];
+  platePickerState = {
+    profile,
+    dayIndex,
+    slot,
+    currentName: currentName || "",
+    options,
+  };
+
+  const profileLabel = profile === "HIP" ? "High protein" : "Regular";
+  titleEl.textContent = `Day ${dayIndex} – ${slot} (${profileLabel})`;
+
+  searchInput.value = "";
+  renderPlatePickerList();
+
+  overlay.classList.remove("hidden");
+  overlay.setAttribute("aria-hidden", "false");
+  searchInput.focus();
+}
+
+  const overlay = document.getElementById("plate-picker-overlay");
+  const titleEl = document.getElementById("picker-title");
+  const searchInput = document.getElementById("picker-search");
+
+  if (!overlay || !titleEl || !searchInput) return;
 
   const options = getEligibleOptions(profile, dayIndex, slot) || [];
 
@@ -576,7 +621,11 @@ async function loadState() {
   const state = await apiGet("state");
   appState = state;
 
-  await loadEligibleMap();
+  // Reset eligible map; it will be computed lazily when needed
+  if (appState) {
+    appState.eligibleMap = null;
+  }
+  menuDirtySinceEligible = true;
 
   setStatus("Loaded from backend.");
   renderSummary(appState);
