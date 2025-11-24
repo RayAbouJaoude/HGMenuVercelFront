@@ -1,11 +1,11 @@
 // api.js
-// Shared Apps Script backend client for all pages
+// Shared helper for talking to the Apps Script backend
 
 // === CONFIG: your Apps Script backend URL ===
 const APPS_SCRIPT_BASE =
   "https://script.google.com/macros/s/AKfycbwFydMflgAKhz01uHKQxMj1IW5f9CDxAWY4mT1xD6QBXI0cUrOTn_TJ1W46lEA_Xvs/exec";
 
-// Simple GET action wrapper (uses ?action=...)
+// Simple GET wrapper
 async function apiGet(action) {
   const url = `${APPS_SCRIPT_BASE}?action=${encodeURIComponent(action)}`;
   const res = await fetch(url);
@@ -14,13 +14,12 @@ async function apiGet(action) {
   return json.data;
 }
 
-// Simple POST action wrapper (uses ?action=... with JSON body)
+// Simple POST wrapper (no extra headers → no CORS preflight)
 async function apiPost(action, body) {
   const url = `${APPS_SCRIPT_BASE}?action=${encodeURIComponent(action)}`;
 
   const res = await fetch(url, {
     method: "POST",
-    // IMPORTANT: no custom headers here → avoids CORS preflight
     body: JSON.stringify(body || {}),
   });
 

@@ -1,5 +1,5 @@
 // script.js
-// Main "Weekly menu" page
+// Weekly menu page
 
 // Global app state (mirrors what backend returns from action=state)
 let appState = null;
@@ -139,7 +139,7 @@ function renderMenu() {
 
   const menu = (appState && appState.menu) || [];
   if (!menu.length) {
-    container.innerHTML = "<p class=\"empty-menu\">No menu saved yet.</p>";
+    container.innerHTML = '<p class="empty-menu">No menu saved yet.</p>';
     if (heading) {
       heading.textContent = "This week’s menu (Regular)";
     }
@@ -299,8 +299,8 @@ async function handleClear() {
     }
 
     setStatus("Clearing menu...");
-    await apiPost("clearMenu", {});      // calls action=clearMenu
-    await loadState();                   // refresh state (menu empty, undo gone)
+    await apiPost("clearMenu", {});
+    await loadState();
     setStatus("Menu cleared.");
   } catch (err) {
     console.error(err);
@@ -319,7 +319,6 @@ async function handleUndo() {
     setStatus(
       `Undo complete. Restored ${info.restoredCount} plates. Current week: ${info.currentWeek}.`
     );
-    // Backend removed undo state; reload so UI reflects it
     await loadState();
   } catch (err) {
     console.error(err);
@@ -327,7 +326,7 @@ async function handleUndo() {
   }
 }
 
-// === EXPORT HANDLERS (use original layout) ===
+// === EXPORT HANDLERS ===
 
 async function handleExportReg() {
   try {
@@ -338,7 +337,6 @@ async function handleExportReg() {
     setStatus("Exporting Regular JPG...");
     const data = await apiPost("exportMenuJpgData", {
       menu: appState.menu,
-      // leave title + subtitle empty → server uses defaults (MENU 84 etc.)
       title: "",
       subtitle: "",
       program: "REG",
@@ -361,7 +359,7 @@ async function handleExportHip() {
     const data = await apiPost("exportMenuJpgData", {
       menu: appState.menu,
       title: "",
-      subtitle: "", // server will default to "High in protein" for HIP
+      subtitle: "",
       program: "HIP",
     });
     renderAndDownloadJpgFromExportData(data);
@@ -372,7 +370,7 @@ async function handleExportHip() {
   }
 }
 
-// === ORIGINAL EXPORT RENDERER (unaltered, just moved here) ===
+// === ORIGINAL EXPORT RENDERER (unchanged) ===
 
 function renderAndDownloadJpgFromExportData(data) {
   const container = document.getElementById("exportCanvasContainer");
@@ -628,11 +626,8 @@ function renderAndDownloadJpgFromExportData(data) {
 
           // Base title from data
           const baseTitle = data.title || "Menu";
-
-          // If HIP, append " - HIP" to the title for the file name
           const fileTitle =
             data.program === "HIP" ? baseTitle + " - HIP" : baseTitle;
-
           const fileName = fileTitle + ".jpg";
 
           a.href = url;

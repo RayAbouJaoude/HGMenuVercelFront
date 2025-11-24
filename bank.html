@@ -51,9 +51,23 @@
       <section class="bank-section">
         <h2>Plate bank</h2>
         <p class="menu-hint">
-          Read-only list for now. Next steps: add, edit, and toggle active state
-          without bloating the main weekly view.
+          Browse the bank and toggle plates active/inactive. Add &amp; edit
+          will be added in the next step.
         </p>
+
+        <div class="bank-filters">
+          <input
+            id="bank-search"
+            class="bank-search-input"
+            type="search"
+            placeholder="Search by name, base, family..."
+            autocomplete="off"
+          />
+          <label class="bank-filter-toggle">
+            <input type="checkbox" id="bank-show-inactive" />
+            <span>Show inactive</span>
+          </label>
+        </div>
 
         <div id="bank-list" class="bank-list">
           <!-- plate rows rendered by bank.js -->

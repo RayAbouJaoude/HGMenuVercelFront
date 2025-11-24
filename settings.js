@@ -1,47 +1,58 @@
 // settings.js
-// Settings page – read-only snapshot for this step
+// Read-only view of backend settings for now
 
 function setStatus(message) {
   const el = document.getElementById("status");
   if (el) el.textContent = message;
 }
 
-function boolLabel(v) {
-  return v ? "On" : "Off";
+function booleanLabel(value) {
+  return value ? "Enabled" : "Disabled";
 }
 
 function renderSettings(settings) {
   const card = document.getElementById("settings-card");
   if (!card) return;
 
-  const days = settings.days ?? 6;
-  const slots = Array.isArray(settings.slots) && settings.slots.length
-    ? settings.slots
-    : ["Breakfast", "Lunch A", "Lunch B", "Dinner", "Snack1", "Snack2"];
+  const daysEl = document.getElementById("settings-days");
+  const slotsEl = document.getElementById("settings-slots");
+  const regMeatBEl = document.getElementById("settings-reg-meat-b");
+  const regParityEl = document.getElementById("settings-reg-parity");
+  const regFamilyEl = document.getElementById("settings-reg-family");
+  const hipMeatBEl = document.getElementById("settings-hip-meat-b");
+  const hipFamilyEl = document.getElementById("settings-hip-family");
 
-  document.getElementById("settings-days").textContent = String(days);
-  document.getElementById("settings-slots").textContent = slots.join(", ");
+  if (daysEl) daysEl.textContent = settings.days ?? "–";
+  if (slotsEl) slotsEl.textContent = (settings.slots || []).join(", ") || "–";
 
-  document.getElementById("settings-reg-meat-b").textContent =
-    boolLabel(!!settings.allowMeatInLunchB);
-  document.getElementById("settings-reg-parity").textContent =
-    boolLabel(!!settings.limitProtein2Days);
-  document.getElementById("settings-reg-family").textContent =
-    boolLabel(!!settings.regAvoidSameFamilyConsecutiveDays);
-
-  document.getElementById("settings-hip-meat-b").textContent =
-    boolLabel(!!settings.hipAllowMeatInLunchB);
-  document.getElementById("settings-hip-family").textContent =
-    boolLabel(!!settings.hipAvoidSameFamilyConsecutiveDays);
+  if (regMeatBEl) {
+    regMeatBEl.textContent = booleanLabel(!!settings.allowMeatInLunchB);
+  }
+  if (regParityEl) {
+    regParityEl.textContent = booleanLabel(!!settings.limitProtein2Days);
+  }
+  if (regFamilyEl) {
+    regFamilyEl.textContent = booleanLabel(
+      !!settings.regAvoidSameFamilyConsecutiveDays
+    );
+  }
+  if (hipMeatBEl) {
+    hipMeatBEl.textContent = booleanLabel(!!settings.hipAllowMeatInLunchB);
+  }
+  if (hipFamilyEl) {
+    hipFamilyEl.textContent = booleanLabel(
+      !!settings.hipAvoidSameFamilyConsecutiveDays
+    );
+  }
 
   card.hidden = false;
 }
 
 async function loadSettings() {
-  setStatus("Loading settings from backend...");
+  setStatus("Loading settings...");
   const settings = await apiGet("getSettings");
-  renderSettings(settings);
   setStatus("Settings loaded.");
+  renderSettings(settings);
 }
 
 async function bootSettings() {
