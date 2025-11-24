@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>HG Menu Planner · Plate bank</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header class="app-header">
+      <h1>HG Menu Planner</h1>
+      <p class="app-subtitle">Sheets + Apps Script backend · Modern web UI</p>
+
+      <nav class="app-nav">
+        <a href="index.html" class="app-nav-link">
+          Weekly menu
+        </a>
+        <a href="bank.html" class="app-nav-link app-nav-link-active">
+          Plate bank
+        </a>
+        <a href="settings.html" class="app-nav-link">
+          Settings
+        </a>
+      </nav>
+    </header>
+
+    <main class="app-main">
+      <section id="status" class="status">Loading plate bank...</section>
+
+      <section id="bank-summary" class="summary-card" hidden>
+        <h2>Bank overview</h2>
+        <div class="summary-grid">
+          <div class="summary-item">
+            <span class="summary-label">Total plates</span>
+            <span id="bank-count-total" class="summary-value">–</span>
+          </div>
+          <div class="summary-item">
+            <span class="summary-label">Active plates</span>
+            <span id="bank-count-active" class="summary-value">–</span>
+          </div>
+          <div class="summary-item">
+            <span class="summary-label">Inactive plates</span>
+            <span id="bank-count-inactive" class="summary-value">–</span>
+          </div>
+          <div class="summary-item">
+            <span class="summary-label">Current week</span>
+            <span id="bank-week" class="summary-value">–</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="bank-section">
+        <h2>Plate bank</h2>
+        <p class="menu-hint">
+          Read-only list for now. Next steps: add, edit, and toggle active state
+          without bloating the main weekly view.
+        </p>
+
+        <div id="bank-list" class="bank-list">
+          <!-- plate rows rendered by bank.js -->
+        </div>
+      </section>
+    </main>
+
+    <footer class="app-footer">
+      <small>Backend: Google Sheets &amp; Apps Script · Frontend: Vercel static site</small>
+    </footer>
+
+    <!-- Shared backend client -->
+    <script src="./api.js"></script>
+
+    <!-- Page logic -->
+    <script src="./bank.js"></script>
+  </body>
+</html>

@@ -1,42 +1,10 @@
-// === CONFIG: your Apps Script backend URL ===
-const APPS_SCRIPT_BASE =
-  "https://script.google.com/macros/s/AKfycbwFydMflgAKhz01uHKQxMj1IW5f9CDxAWY4mT1xD6QBXI0cUrOTn_TJ1W46lEA_Xvs/exec";
+// script.js
+// Main "Weekly menu" page
 
 // Global app state (mirrors what backend returns from action=state)
 let appState = null;
 let controlsWired = false;
 let currentViewProfile = "REG"; // "REG" or "HIP"
-
-// === SIMPLE API HELPERS ===
-
-async function apiGet(action) {
-  const url = `${APPS_SCRIPT_BASE}?action=${encodeURIComponent(action)}`;
-  const res = await fetch(url);
-  const json = await res.json();
-  if (!json.ok) throw new Error(json.error || "Unknown error from backend");
-  return json.data;
-}
-
-async function apiPost(action, body) {
-  const url = `${APPS_SCRIPT_BASE}?action=${encodeURIComponent(action)}`;
-
-  const res = await fetch(url, {
-    method: "POST",
-    // IMPORTANT: no custom headers here → avoids CORS preflight
-    body: JSON.stringify(body || {}),
-  });
-
-  const text = await res.text();
-  let json;
-  try {
-    json = JSON.parse(text);
-  } catch (e) {
-    throw new Error("Invalid JSON from backend: " + text.slice(0, 200));
-  }
-
-  if (!json.ok) throw new Error(json.error || "Unknown error from backend");
-  return json.data;
-}
 
 // === UI HELPERS ===
 
@@ -329,12 +297,6 @@ async function handleClear() {
       setStatus("No menu to clear.");
       return;
     }
-
-    // If you want a browser confirm, uncomment the next 4 lines
-    // const ok = window.confirm("Clear the current menu (and undo state)?");
-    // if (!ok) {
-    //   return;
-    // }
 
     setStatus("Clearing menu...");
     await apiPost("clearMenu", {});      // calls action=clearMenu

@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>HG Menu Planner · Settings</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header class="app-header">
+      <h1>HG Menu Planner</h1>
+      <p class="app-subtitle">Sheets + Apps Script backend · Modern web UI</p>
+
+      <nav class="app-nav">
+        <a href="index.html" class="app-nav-link">
+          Weekly menu
+        </a>
+        <a href="bank.html" class="app-nav-link">
+          Plate bank
+        </a>
+        <a href="settings.html" class="app-nav-link app-nav-link-active">
+          Settings
+        </a>
+      </nav>
+    </header>
+
+    <main class="app-main">
+      <section id="status" class="status">Loading settings...</section>
+
+      <section id="settings-card" class="summary-card" hidden>
+        <h2>Menu settings</h2>
+        <div class="settings-section">
+          <div class="settings-grid">
+            <div>
+              <div class="settings-row-label">Days per week</div>
+              <div id="settings-days" class="settings-row-value">–</div>
+            </div>
+            <div>
+              <div class="settings-row-label">Slots</div>
+              <div id="settings-slots" class="settings-row-value">–</div>
+            </div>
+            <div>
+              <div class="settings-row-label">Regular · Meat in Lunch B</div>
+              <div id="settings-reg-meat-b" class="settings-row-value">–</div>
+            </div>
+            <div>
+              <div class="settings-row-label">Regular · Lunch A parity rule</div>
+              <div id="settings-reg-parity" class="settings-row-value">–</div>
+            </div>
+            <div>
+              <div class="settings-row-label">
+                Regular · Avoid same family consecutive days
+              </div>
+              <div id="settings-reg-family" class="settings-row-value">–</div>
+            </div>
+            <div>
+              <div class="settings-row-label">
+                HIP · Meat in Lunch B
+              </div>
+              <div id="settings-hip-meat-b" class="settings-row-value">–</div>
+            </div>
+            <div>
+              <div class="settings-row-label">
+                HIP · Avoid same family consecutive days
+              </div>
+              <div id="settings-hip-family" class="settings-row-value">–</div>
+            </div>
+          </div>
+        </div>
+
+        <p class="menu-hint" style="margin-top:10px;">
+          Read-only for now. Next steps: editable settings UI that calls the
+          <code>saveSettings</code> backend action.
+        </p>
+      </section>
+    </main>
+
+    <footer class="app-footer">
+      <small>Backend: Google Sheets &amp; Apps Script · Frontend: Vercel static site</small>
+    </footer>
+
+    <!-- Shared backend client -->
+    <script src="./api.js"></script>
+
+    <!-- Page logic -->
+    <script src="./settings.js"></script>
+  </body>
+</html>
