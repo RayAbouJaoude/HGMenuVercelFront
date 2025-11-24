@@ -170,6 +170,51 @@ function getEligibleOptions(profile, dayIndex, slot) {
     historyMaps
   );
 }
+function autoFillSnack1Blanks(menu) {
+  if (!Array.isArray(menu) || !appState) return menu;
+
+  // Work against a reference menu array (typically the one we just got from backend generate).
+  const updated = menu;
+
+  // Temporarily switch appState.menu so eligibility logic sees this new menu.
+  const originalMenu = appState.menu;
+  appState.menu = updated;
+
+  try {
+    updated.forEach((row) => {
+      if (!row || row.isOff) return;
+
+      const slot = (row.slot || "").toString();
+      const slotLower = slot.toLowerCase();
+      if (!slotLower.includes("snack1")) return;
+
+      const dayIndex = Number(row.dayIndex) || 1;
+
+      // Fill REG if blank
+      if (!row.regularPlateName) {
+        const regOptions = getEligibleOptions("REG", dayIndex, slot) || [];
+        if (regOptions.length > 0 && regOptions[0] && regOptions[0].name) {
+          row.regularPlateName = regOptions[0].name;
+        }
+      }
+
+      // Fill HIP if blank
+      if (!row.hipPlateName) {
+        const hipOptions = getEligibleOptions("HIP", dayIndex, slot) || [];
+        if (hipOptions.length > 0 && hipOptions[0] && hipOptions[0].name) {
+          row.hipPlateName = hipOptions[0].name;
+        }
+      }
+    });
+  } finally {
+    // Restore whatever menu the app state had before.
+    appState.menu = originalMenu;
+  }
+
+  return updated;
+}
+
+
 
 
 // === PLATE PICKER (overlay with search) ===
@@ -994,13 +1039,15 @@ async function handleGenerate() {
   try {
     setStatus("Generating menu (backend rules)...");
     const currentMenu = (appState && appState.menu) || [];
-    const newMenu = await apiPost("generatemenu", { menu: currentMenu });
+    let newMenu = await apiPost("generatemenu", { menu: currentMenu });
+
+    // After backend generation, auto-fill blank Snack1 slots (REG/HIP) using local eligibility rules.
+    newMenu = autoFillSnack1Blanks(newMenu);
 
     if (!appState) appState = {};
     appState.menu = newMenu;
 
     await saveMenu();
-    await loadEligibleMap();
 
     renderMenu();
     updateControlsUi();
@@ -1010,6 +1057,7 @@ async function handleGenerate() {
     setStatus("Error generating menu: " + (err.message || err));
   }
 }
+
 
 async function handleApply() {
   try {
