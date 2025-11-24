@@ -683,21 +683,8 @@ function wireBankControls() {
   }
 }
 
-  if (showInactiveInput) {
-    showInactiveInput.addEventListener("change", (e) => {
-      bankShowInactive = !!e.target.checked;
-      renderBankList();
-    });
-  }
-
-  if (addBtn) {
-    addBtn.addEventListener("click", () => {
-      openPlateEditor("add", null);
-    });
-  }
-}
-
 // === LOAD STATE ===
+
 
 async function loadBankState() {
   setStatus("Loading plate bank...");
@@ -718,4 +705,10 @@ async function bootBank() {
   }
 }
 
-document.addEventListener("DOMContentLoaded", bootBank);
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", bootBank);
+} else {
+  // DOM is already ready
+  bootBank();
+}
+
