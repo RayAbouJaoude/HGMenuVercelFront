@@ -4,10 +4,10 @@ const APPS_SCRIPT_BASE =
 
 const DEFAULT_SLOTS = ["Breakfast", "Lunch A", "Lunch B", "Dinner", "Snack1", "Snack2"];
 
-// Global app state (mirrors what backend returns from action=state)
+// Global app state
 let appState = null;
 let controlsWired = false;
-let currentViewProfile = "REG"; // still used only for chip highlight
+let currentViewProfile = "REG"; // now only used for highlighting the chip
 
 // === SIMPLE API HELPERS ===
 
@@ -24,7 +24,6 @@ async function apiPost(action, body) {
 
   const res = await fetch(url, {
     method: "POST",
-    // IMPORTANT: no custom headers here → avoids CORS preflight
     body: JSON.stringify(body || {}),
   });
 
@@ -95,9 +94,21 @@ function getEligibleOptions(profile, dayIndex, slot) {
   return dayMap[slot] || [];
 }
 
-function buildPlateSelect(profile, row, dayIndex, slot, dayIsOff) {
-  const select = document.createElement("select");
-  select.className = "meal-select";
+// Build an input + datalist combo for typing + filtering
+function buildPlateInput(profile, row, dayIndex, slot, dayIsOff) {
+  const wrapper = document.createElement("div");
+  wrapper.className = "meal-input-wrapper";
+
+  const input = document.createElement("input");
+  input.type = "text";
+  input.className = "meal-input";
+
+  const idSafe = `${profile}-${dayIndex}-${slot.replace(/\s+/g, "_")}`;
+  const listId = `list-${idSafe}`;
+  input.setAttribute("list", listId);
+
+  const datalist = document.createElement("datalist");
+  datalist.id = listId;
 
   const currentName =
     profile === "HIP"
@@ -106,45 +117,34 @@ function buildPlateSelect(profile, row, dayIndex, slot, dayIsOff) {
 
   const eligible = getEligibleOptions(profile, dayIndex, slot) || [];
 
-  // Always include a blank option at the top
-  const blankOpt = document.createElement("option");
-  blankOpt.value = "";
-  blankOpt.textContent = "—";
-  select.appendChild(blankOpt);
-
-  // Check if current selection is inside eligible list
-  let hasCurrent = false;
-  if (currentName) {
-    hasCurrent = eligible.some((p) => p.name === currentName);
-  }
-
-  // If current selection is not eligible (e.g. after settings change), show it
-  if (currentName && !hasCurrent) {
-    const warnOpt = document.createElement("option");
-    warnOpt.value = currentName;
-    warnOpt.textContent = `⚠ ${currentName} (may break rules)`;
-    select.appendChild(warnOpt);
-  }
-
-  // Add all eligible plates
+  // Include eligible items as datalist options
   eligible.forEach((p) => {
     const opt = document.createElement("option");
     opt.value = p.name;
-    opt.textContent = p.name;
-    select.appendChild(opt);
+    datalist.appendChild(opt);
   });
 
-  select.value = currentName || "";
-
+  input.value = currentName || "";
   if (dayIsOff) {
-    select.disabled = true;
+    input.disabled = true;
   }
 
-  select.addEventListener("change", (e) => {
-    handleSlotSelectChange(profile, dayIndex, slot, e.target.value);
+  input.addEventListener("change", (e) => {
+    const typed = e.target.value.trim();
+    const eligibleNames = eligible.map((p) => p.name);
+
+    // Only allow blank or eligible names (or keep previous)
+    if (typed === "" || eligibleNames.includes(typed) || typed === currentName) {
+      handleSlotSelectChange(profile, dayIndex, slot, typed);
+    } else {
+      // Reset back to previous if they typed something invalid
+      e.target.value = currentName || "";
+    }
   });
 
-  return select;
+  wrapper.appendChild(input);
+  wrapper.appendChild(datalist);
+  return wrapper;
 }
 
 function buildDayCard(dayNumber, rows) {
@@ -164,7 +164,7 @@ function buildDayCard(dayNumber, rows) {
   chip.textContent = `${rows.length} slots`;
   header.appendChild(chip);
 
-  // Day off toggle
+  // Day-off toggle
   const offWrapper = document.createElement("label");
   offWrapper.style.display = "flex";
   offWrapper.style.alignItems = "center";
@@ -244,26 +244,26 @@ function buildDayCard(dayNumber, rows) {
 
     const tdReg = document.createElement("td");
     tdReg.style.padding = "2px 4px";
-    const regSelect = buildPlateSelect(
+    const regInput = buildPlateInput(
       "REG",
       rowObj,
       dayNumber,
       slotName,
       dayIsOff
     );
-    tdReg.appendChild(regSelect);
+    tdReg.appendChild(regInput);
     tr.appendChild(tdReg);
 
     const tdHip = document.createElement("td");
     tdHip.style.padding = "2px 4px";
-    const hipSelect = buildPlateSelect(
+    const hipInput = buildPlateInput(
       "HIP",
       rowObj,
       dayNumber,
       slotName,
       dayIsOff
     );
-    tdHip.appendChild(hipSelect);
+    tdHip.appendChild(hipInput);
     tr.appendChild(tdHip);
 
     tbody.appendChild(tr);
@@ -289,7 +289,7 @@ function renderMenu() {
       heading.textContent = "This week’s menu";
     }
     container.innerHTML =
-      '<p class="empty-menu">No menu saved yet. Generate a menu or start selecting plates.</p>';
+      '<p class="empty-menu">No menu yet. Generate a menu or start selecting plates.</p>';
     menuSection.hidden = false;
     return;
   }
@@ -312,7 +312,7 @@ function renderMenu() {
   menuSection.hidden = false;
 }
 
-// === CONTROLS (buttons) ===
+// === CONTROLS ===
 
 function updateControlsUi() {
   const applyBtn = document.getElementById("btn-apply");
@@ -380,15 +380,13 @@ function setViewProfile(profile) {
       regBtn.classList.remove("btn-chip-active");
     }
   }
-
-  // Cards now show both profiles at once; we don't need to re-render here.
 }
 
 // === LOAD / SAVE STATE + ELIGIBLE MAP ===
 
 async function saveMenu() {
   if (!appState) return;
-  await apiPost("saveMenu", { menu: appState.menu || [] });
+  await apiPost("savemenu", { menu: appState.menu || [] });
 }
 
 async function loadEligibleMap() {
@@ -396,14 +394,13 @@ async function loadEligibleMap() {
     if (appState) appState.eligibleMap = null;
     return;
   }
-
   const menu = appState.menu || [];
   if (!menu.length) {
     appState.eligibleMap = null;
     return;
   }
 
-  const data = await apiPost("eligibleMap", { menu });
+  const data = await apiPost("eligiblemap", { menu });
   appState.eligibleMap = data;
 }
 
@@ -412,7 +409,6 @@ async function loadState() {
   const state = await apiGet("state");
   appState = state;
 
-  // Pull eligibleMap in one shot for all slots
   await loadEligibleMap();
 
   setStatus("Loaded from backend.");
@@ -427,12 +423,11 @@ async function handleGenerate() {
   try {
     setStatus("Generating menu (backend rules)...");
     const currentMenu = (appState && appState.menu) || [];
-    const newMenu = await apiPost("generateMenu", { menu: currentMenu });
+    const newMenu = await apiPost("generatemenu", { menu: currentMenu });
 
     if (!appState) appState = {};
     appState.menu = newMenu;
 
-    // Persist menu and refresh eligibility
     await saveMenu();
     await loadEligibleMap();
 
@@ -452,11 +447,10 @@ async function handleApply() {
       return;
     }
     setStatus("Applying menu (updating history in Sheet)...");
-    const info = await apiPost("applyMenu", { menu: appState.menu });
+    const info = await apiPost("applymenu", { menu: appState.menu });
     setStatus(
       `Menu applied. Week ${info.currentWeek}, updated ${info.updatedCount} plates.`
     );
-    // After apply, backend updates undo state; reload to pick it up (and refresh eligibles)
     await loadState();
   } catch (err) {
     console.error(err);
@@ -472,7 +466,7 @@ async function handleClear() {
     }
 
     setStatus("Clearing menu...");
-    await apiPost("clearMenu", {});
+    await apiPost("clearmenu", {});
     await loadState();
     setStatus("Menu cleared.");
   } catch (err) {
@@ -488,7 +482,7 @@ async function handleUndo() {
       return;
     }
     setStatus("Undoing last apply...");
-    const info = await apiPost("undoMenu", {});
+    const info = await apiPost("undomenu", {});
     setStatus(
       `Undo complete. Restored ${info.restoredCount} plates. Current week: ${info.currentWeek}.`
     );
@@ -535,7 +529,6 @@ async function handleSlotSelectChange(profile, dayIndex, slot, newName) {
       row.regularPlateName = newName || "";
     }
 
-    // If a slot is being set, ensure the day is not marked off
     if (newName) {
       appState.menu.forEach((r) => {
         if (Number(r.dayIndex) === di) {
@@ -544,7 +537,6 @@ async function handleSlotSelectChange(profile, dayIndex, slot, newName) {
       });
     }
 
-    // Persist + refresh eligibles
     await saveMenu();
     await loadEligibleMap();
 
@@ -581,7 +573,7 @@ async function handleDayOffToggle(dayIndex, isOff) {
   }
 }
 
-// === EXPORT HANDLERS (use original layout) ===
+// === EXPORT HANDLERS ===
 
 async function handleExportReg() {
   try {
@@ -590,9 +582,8 @@ async function handleExportReg() {
       return;
     }
     setStatus("Exporting Regular JPG...");
-    const data = await apiPost("exportMenuJpgData", {
+    const data = await apiPost("exportmenujpgdata", {
       menu: appState.menu,
-      // leave title + subtitle empty → server uses defaults
       title: "",
       subtitle: "",
       program: "REG",
@@ -612,10 +603,10 @@ async function handleExportHip() {
       return;
     }
     setStatus("Exporting HIP JPG...");
-    const data = await apiPost("exportMenuJpgData", {
+    const data = await apiPost("exportmenujpgdata", {
       menu: appState.menu,
       title: "",
-      subtitle: "", // server will default to "High in protein" for HIP
+      subtitle: "",
       program: "HIP",
     });
     renderAndDownloadJpgFromExportData(data);
@@ -626,7 +617,7 @@ async function handleExportHip() {
   }
 }
 
-// === ORIGINAL EXPORT RENDERER (unaltered, just moved here) ===
+// === EXPORT RENDERER (unchanged layout) ===
 
 function renderAndDownloadJpgFromExportData(data) {
   const container = document.getElementById("exportCanvasContainer");
@@ -635,10 +626,8 @@ function renderAndDownloadJpgFromExportData(data) {
     return;
   }
 
-  // Clear previous content
   container.innerHTML = "";
 
-  // Build export page wrapper
   const page = document.createElement("div");
   page.className = "export-page";
   page.style.position = "relative";
@@ -650,7 +639,6 @@ function renderAndDownloadJpgFromExportData(data) {
   page.style.backgroundColor = "#ffffff";
   page.style.overflow = "hidden";
 
-  // Background image (if any)
   if (data.backgroundUrl) {
     const bg = document.createElement("img");
     bg.src = data.backgroundUrl;
@@ -664,7 +652,6 @@ function renderAndDownloadJpgFromExportData(data) {
     page.appendChild(bg);
   }
 
-  // Content wrapper
   const content = document.createElement("div");
   content.style.position = "relative";
   content.style.zIndex = "2";
@@ -673,7 +660,6 @@ function renderAndDownloadJpgFromExportData(data) {
   content.style.boxSizing = "border-box";
   page.appendChild(content);
 
-  // Header
   const header = document.createElement("div");
   header.style.position = "absolute";
   header.style.top = "150px";
@@ -706,7 +692,6 @@ function renderAndDownloadJpgFromExportData(data) {
 
   content.appendChild(header);
 
-  // Grid wrap
   const gridWrap = document.createElement("div");
   gridWrap.style.width = "100%";
   gridWrap.style.display = "flex";
@@ -841,7 +826,6 @@ function renderAndDownloadJpgFromExportData(data) {
     return card;
   }
 
-  // TOP ROW
   const topRow = document.createElement("div");
   topRow.style.display = "flex";
   topRow.style.justifyContent = "space-between";
@@ -851,7 +835,6 @@ function renderAndDownloadJpgFromExportData(data) {
     topRow.appendChild(createDayCard(d));
   }
 
-  // BOTTOM ROW
   if (bottomRowCount > 0) {
     const bottomRow = document.createElement("div");
     bottomRow.style.display = "flex";
@@ -869,7 +852,6 @@ function renderAndDownloadJpgFromExportData(data) {
 
   container.appendChild(page);
 
-  // Use html2canvas to render to JPG
   html2canvas(page, {
     backgroundColor: null,
     scale: 2,
@@ -880,10 +862,7 @@ function renderAndDownloadJpgFromExportData(data) {
           const url = URL.createObjectURL(blob);
           const a = document.createElement("a");
 
-          // Base title from data
           const baseTitle = data.title || "Menu";
-
-          // If HIP, append " - HIP" to the title for the file name
           const fileTitle =
             data.program === "HIP" ? baseTitle + " - HIP" : baseTitle;
 

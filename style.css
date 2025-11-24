@@ -25,14 +25,19 @@ body {
   margin: 0;
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
     sans-serif;
-  background: radial-gradient(circle at top, var(--bg-soft) 0, var(--bg) 45%, var(--bg) 100%);
+  background: radial-gradient(
+    circle at top,
+    var(--bg-soft) 0,
+    var(--bg) 45%,
+    var(--bg) 100%
+  );
   color: var(--text-main);
   min-height: 100vh;
   display: flex;
   flex-direction: column;
 }
 
-/* HEADER */
+/* HEADER + NAV */
 
 .app-header {
   padding: 16px 16px 8px;
@@ -44,6 +49,30 @@ body {
   font-size: 1.6rem;
   letter-spacing: 0.18em;
   font-weight: 600;
+}
+
+.app-nav {
+  margin-top: 8px;
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.nav-link {
+  font-size: 0.75rem;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  text-decoration: none;
+  color: var(--text-muted);
+  background: rgba(255, 255, 255, 0.6);
+}
+
+.nav-link-active {
+  border-color: rgba(55, 65, 81, 0.4);
+  color: var(--text-main);
+  background: #ffffff;
 }
 
 /* MAIN */
@@ -151,6 +180,7 @@ body {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 6px;
 }
 
 .day-title {
@@ -167,63 +197,23 @@ body {
   color: var(--text-muted);
 }
 
-/* DAY BODY / EDIT GRID */
+/* MEAL INPUTS */
 
-.day-body {
-  margin-top: 6px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.slot-row {
-  display: grid;
-  grid-template-columns: 80px minmax(0, 1fr) minmax(0, 1fr);
-  gap: 6px;
-  align-items: center;
-}
-
-.slot-label {
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: var(--text-muted);
-}
-
-.slot-select-wrapper {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.slot-profile-label {
-  font-size: 0.7rem;
-  color: var(--text-muted);
-}
-
-.slot-select {
+.meal-input-wrapper {
   width: 100%;
-  padding: 4px 6px;
+}
+
+.meal-input {
+  width: 100%;
+  padding: 4px 8px;
   border-radius: 999px;
-  border: 1px solid rgba(148, 163, 184, 0.9);
+  border: 1px solid var(--card-border);
   font-size: 0.75rem;
-  background: #ffffff;
+  background: var(--card-subtle);
   color: var(--text-main);
 }
 
 /* DAY OFF */
-
-.day-off-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 0.75rem;
-  color: var(--danger);
-  cursor: pointer;
-}
-
-.day-off-toggle input {
-  accent-color: var(--danger);
-}
 
 .day-off {
   margin-top: 6px;
@@ -243,15 +233,6 @@ body {
   color: var(--text-muted);
 }
 
-/* FOOTER */
-
-.app-footer {
-  padding: 8px 16px 14px;
-  text-align: center;
-  font-size: 0.7rem;
-  color: var(--text-muted);
-}
-
 /* RESPONSIVE */
 
 @media (min-width: 768px) {
@@ -264,11 +245,11 @@ body {
     gap: 12px;
   }
   .day-card {
-    min-height: 140px;
+    min-height: 180px;
   }
 }
 
-/* CONTROLS (buttons) */
+/* CONTROLS */
 
 .controls-section {
   margin: 10px 0 12px;
@@ -289,7 +270,8 @@ body {
   gap: 4px;
   background: #e5e7eb;
   color: #111827;
-  transition: background 0.15s ease, transform 0.05s ease, box-shadow 0.15s ease;
+  transition: background 0.15s ease, transform 0.05s ease,
+    box-shadow 0.15s ease;
 }
 
 .btn-primary {
@@ -326,7 +308,36 @@ body {
   box-shadow: 0 4px 10px rgba(15, 23, 42, 0.16);
 }
 
-/* EXPORT JPG LAYOUT (MENU 84 STYLE) */
+/* VIEW TOGGLE */
+
+.view-section {
+  margin: 0 0 12px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+}
+
+.view-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn-chip {
+  padding: 4px 10px;
+  font-size: 0.75rem;
+}
+
+.btn-chip-active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: rgba(34, 197, 94, 0.9);
+}
+
+/* EXPORT JPG LAYOUT */
 
 .export-root {
   position: fixed;

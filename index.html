@@ -9,10 +9,17 @@
   <body>
     <header class="app-header">
       <h1>HG Menu Planner</h1>
+      <nav class="app-nav">
+        <a href="./index.html" class="nav-link nav-link-active">Menu</a>
+        <a href="./bank.html" class="nav-link">Plate bank</a>
+        <a href="./settings.html" class="nav-link">Settings</a>
+      </nav>
     </header>
 
     <main class="app-main">
-      <section id="status" class="status">Loading state from Google Sheets...</section>
+      <section id="status" class="status">
+        Loading state from Google Sheets...
+      </section>
 
       <section id="summary" class="summary-card" hidden>
         <h2>Week summary</h2>
@@ -44,12 +51,10 @@
           Undo last apply
         </button>
 
-        <!-- clear menu -->
         <button id="btn-clear" class="btn btn-outline-danger" disabled>
           Clear menu
         </button>
 
-        <!-- exports -->
         <button id="btn-export-reg" class="btn btn-secondary" disabled>
           Export Regular JPG
         </button>
@@ -58,22 +63,30 @@
         </button>
       </section>
 
+      <!-- view toggle -->
+      <section class="view-section">
+        <div class="view-toggle">
+          <span>Highlight:</span>
+          <button id="view-regular" class="btn btn-chip btn-chip-active">
+            Regular
+          </button>
+          <button id="view-hip" class="btn btn-chip">
+            High protein
+          </button>
+        </div>
+      </section>
+
       <section id="menu" class="menu-section" hidden>
         <h2 id="menu-heading">This week’s menu</h2>
-        <p class="menu-hint">Tap a slot to pick a plate. Generate fills empty slots using your rules.</p>
         <div id="menu-days" class="days-list"></div>
       </section>
     </main>
 
-    <footer class="app-footer">
-      <!-- Intentionally left minimal -->
-    </footer>
-
-    <!-- html2canvas for JPG export (same version as old project) -->
+    <!-- html2canvas for JPG export -->
     <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
     <script src="./script.js"></script>
 
-    <!-- Hidden canvas container (same as old project) -->
+    <!-- Hidden canvas container -->
     <div
       id="exportCanvasContainer"
       style="position:fixed; top:-9999px; left:-9999px; width:900px; height:1600px; overflow:hidden;"
