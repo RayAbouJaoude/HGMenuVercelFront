@@ -18,15 +18,25 @@ async function apiGet(action) {
 
 async function apiPost(action, body) {
   const url = `${APPS_SCRIPT_BASE}?action=${encodeURIComponent(action)}`;
+
   const res = await fetch(url, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    // IMPORTANT: no custom headers here → avoids CORS preflight
     body: JSON.stringify(body || {}),
   });
-  const json = await res.json();
+
+  const text = await res.text();
+  let json;
+  try {
+    json = JSON.parse(text);
+  } catch (e) {
+    throw new Error("Invalid JSON from backend: " + text.slice(0, 200));
+  }
+
   if (!json.ok) throw new Error(json.error || "Unknown error from backend");
   return json.data;
 }
+
 
 // === UI HELPERS ===
 
