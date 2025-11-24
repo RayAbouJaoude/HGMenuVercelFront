@@ -9,18 +9,6 @@
   <body>
     <header class="app-header">
       <h1>HG Menu Planner</h1>
-
-      <nav class="app-nav">
-        <a href="index.html" class="app-nav-link">
-          Weekly menu
-        </a>
-        <a href="bank.html" class="app-nav-link app-nav-link-active">
-          Plate bank
-        </a>
-        <a href="settings.html" class="app-nav-link">
-          Settings
-        </a>
-      </nav>
     </header>
 
     <main class="app-main">
@@ -66,11 +54,8 @@
       </section>
     </main>
 
-    <!-- Plate editor modal -->
-    <div
-      id="plate-modal-backdrop"
-      class="modal-backdrop modal-backdrop-hidden"
-    >
+    <!-- Plate editor modal (starts hidden) -->
+    <div id="plate-modal-backdrop" class="modal-backdrop" hidden>
       <div class="modal">
         <div class="modal-header">
           <h2 id="plate-modal-title" class="modal-title">Add plate</h2>
@@ -161,10 +146,10 @@
       </div>
     </div>
 
-    <!-- Shared backend client (whatever you’re using today; if you have api.js keep this as-is) -->
-    <script src="./api.js"></script>
+    <!-- Shared backend helpers (apiGet/apiPost) -->
+    <script src="./script.js"></script>
 
-    <!-- Page logic -->
+    <!-- Plate bank logic -->
     <script src="./bank.js"></script>
   </body>
 </html>

@@ -133,15 +133,11 @@ function getField(id) {
   return document.getElementById(id);
 }
 
-function getBackdrop() {
-  return document.getElementById("plate-modal-backdrop");
-}
-
 function openPlateModal(mode, plate) {
   modalMode = mode === "edit" ? "edit" : "add";
   editingOriginalName = modalMode === "edit" && plate ? plate.name : null;
 
-  const backdrop = getBackdrop();
+  const backdrop = document.getElementById("plate-modal-backdrop");
   const titleEl = document.getElementById("plate-modal-title");
   const saveBtn = document.getElementById("plate-save-btn");
 
@@ -168,14 +164,14 @@ function openPlateModal(mode, plate) {
     !!(plate && plate.vegetarian);
 
   if (backdrop) {
-    backdrop.classList.remove("modal-backdrop-hidden");
+    backdrop.hidden = false;
   }
 }
 
 function closePlateModal() {
-  const backdrop = getBackdrop();
+  const backdrop = document.getElementById("plate-modal-backdrop");
   if (backdrop) {
-    backdrop.classList.add("modal-backdrop-hidden");
+    backdrop.hidden = true;
   }
 }
 
@@ -273,7 +269,6 @@ function wireBankControls() {
   const saveBtn = document.getElementById("plate-save-btn");
   const cancelBtn = document.getElementById("plate-cancel-btn");
   const closeBtn = document.getElementById("plate-modal-close");
-  const backdrop = getBackdrop();
 
   if (saveBtn) saveBtn.addEventListener("click", handleSavePlate);
   if (cancelBtn) cancelBtn.addEventListener("click", () => {
@@ -283,30 +278,19 @@ function wireBankControls() {
     closePlateModal();
   });
 
-  // Close modal when clicking on the grey backdrop (but not inside the dialog)
-  if (backdrop) {
-    backdrop.addEventListener("click", (e) => {
-      if (e.target === backdrop) {
-        closePlateModal();
-      }
-    });
-  }
-
   // Close modal on ESC
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       closePlateModal();
     }
   });
-
-  // Safety: ensure modal starts hidden even if markup got changed
-  if (backdrop) {
-    backdrop.classList.add("modal-backdrop-hidden");
-  }
 }
 
 async function bootBank() {
   try {
+    // make absolutely sure the modal starts closed
+    closePlateModal();
+
     wireBankControls();
     await loadBankState();
   } catch (err) {

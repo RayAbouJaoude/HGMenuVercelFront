@@ -13,6 +13,11 @@
   --danger-soft: #ffe5e5;
 }
 
+/* make hidden attribute actually hide elements in all cases */
+[hidden] {
+  display: none !important;
+}
+
 /* RESET */
 
 *,
@@ -46,7 +51,14 @@ body {
   font-weight: 600;
 }
 
-/* NAV */
+/* (subtitle exists in CSS but you no longer use it in HTML) */
+.app-subtitle {
+  margin: 4px 0 0;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+/* NAV (if you later add it) */
 
 .app-nav {
   margin-top: 10px;
@@ -245,10 +257,13 @@ body {
   color: var(--text-muted);
 }
 
-/* FOOTER (no longer used, but harmless if left) */
+/* FOOTER – you removed it from HTML, keeping style here is harmless */
 
 .app-footer {
-  display: none;
+  padding: 8px 16px 14px;
+  text-align: center;
+  font-size: 0.7rem;
+  color: var(--text-muted);
 }
 
 /* RESPONSIVE */
@@ -511,11 +526,6 @@ body {
   justify-content: center;
   padding: 16px;
   z-index: 50;
-}
-
-/* hidden state for backdrop */
-.modal-backdrop-hidden {
-  display: none;
 }
 
 .modal {
