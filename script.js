@@ -59,7 +59,6 @@ function scheduleMenuSync() {
     try {
       menuSyncInProgress = true;
       await saveMenu();
-      await loadEligibleMap();
       // UI is already updated optimistically by callers.
     } catch (err) {
       console.error(err);
@@ -142,13 +141,36 @@ function getSlotsOrder() {
 }
 
 function getEligibleOptions(profile, dayIndex, slot) {
-  if (!appState || !appState.eligibleMap) return [];
-  const progMap = appState.eligibleMap[profile];
-  if (!progMap) return [];
-  const dayMap = progMap[String(dayIndex)];
-  if (!dayMap) return [];
-  return dayMap[slot] || [];
+  if (!appState) return [];
+
+  const settings = appState.settings;
+  const menu = appState.menu || [];
+  const currentWeek = Number(appState.currentWeek) || 0;
+  const allPlates = appState.plates || [];
+
+  const isHip = (profile === "HIP");
+  const platesForProgram =
+    isHip
+      ? (appState.platesHIP || getProgramPlatesLocal("HIP", allPlates))
+      : (appState.platesREG || getProgramPlatesLocal("REG", allPlates));
+
+  const historyMaps =
+    isHip
+      ? (appState.historyMapsHIP || (platesForProgram.length ? buildHistoryMaps_(platesForProgram) : null))
+      : (appState.historyMapsREG || (platesForProgram.length ? buildHistoryMaps_(platesForProgram) : null));
+
+  return buildEligibleListForSlot_(
+    menu,
+    platesForProgram,
+    settings,
+    profile,
+    dayIndex,
+    slot,
+    currentWeek,
+    historyMaps
+  );
 }
+
 
 // === PLATE PICKER (overlay with search) ===
 
@@ -581,7 +603,6 @@ function setViewProfile(profile) {
 }
 
 
-
 // === LOCAL ELIGIBLE MAP LOGIC (ported from backend) ===
 
 function getMealKeyFromSlot_(slot) {
@@ -879,60 +900,14 @@ function getProgramPlatesLocal(program, allPlates) {
 
 
 
-function computeEligibleMapLocal(appState) {
-  if (!appState || !appState.settings) return null;
-
-  const settings = appState.settings;
-  const days = Number(settings.days) || 6;
-  const slots = (settings.slots && settings.slots.length)
-    ? settings.slots
-    : DEFAULT_SLOTS;
-
+function initializeDerivedState() {
+  if (!appState) return;
   const plates = appState.plates || [];
-  const platesREG = getProgramPlatesLocal("REG", plates);
-  const platesHIP = getProgramPlatesLocal("HIP", plates);
-
-  if (!platesREG.length && !platesHIP.length) {
-    return { REG: {}, HIP: {} };
-  }
-
-  const currentWeek = Number(appState.currentWeek) || 0;
-  const historyMapsREG = platesREG.length ? buildHistoryMaps_(platesREG) : null;
-  const historyMapsHIP = platesHIP.length ? buildHistoryMaps_(platesHIP) : null;
-
-  const eligibleMap = { REG: {}, HIP: {} };
-
-  ["REG", "HIP"].forEach((program) => {
-    const platesAll = program === "REG" ? platesREG : platesHIP;
-    if (!platesAll.length) {
-      eligibleMap[program] = {};
-      return;
-    }
-    const historyMaps = program === "REG" ? historyMapsREG : historyMapsHIP;
-
-    for (let dayIndex = 1; dayIndex <= days; dayIndex++) {
-      const dayKey = String(dayIndex);
-      eligibleMap[program][dayKey] = {};
-      for (let i = 0; i < slots.length; i++) {
-        const slot = slots[i];
-        const list = buildEligibleListForSlot_(
-          appState.menu || [],
-          platesAll,
-          settings,
-          program,
-          dayIndex,
-          slot,
-          currentWeek,
-          historyMaps
-        );
-        eligibleMap[program][dayKey][slot] = list;
-      }
-    }
-  });
-
-  return eligibleMap;
+  appState.platesREG = getProgramPlatesLocal("REG", plates);
+  appState.platesHIP = getProgramPlatesLocal("HIP", plates);
+  appState.historyMapsREG = appState.platesREG.length ? buildHistoryMaps_(appState.platesREG) : null;
+  appState.historyMapsHIP = appState.platesHIP.length ? buildHistoryMaps_(appState.platesHIP) : null;
 }
-
 
 
 // === LOAD / SAVE STATE + ELIGIBLE MAP ===
@@ -953,8 +928,45 @@ async function loadEligibleMap() {
     return;
   }
 
-  // Compute eligible map locally in the browser (no backend call).
-  appState.eligibleMap = computeEligibleMapLocal(appState);
+  // Compute a full eligible map locally (no backend call).
+  const days = Number(appState.settings && appState.settings.days) || 6;
+  const slots = (appState.settings && Array.isArray(appState.settings.slots) && appState.settings.slots.length)
+    ? appState.settings.slots
+    : getSlotsOrder();
+
+  const eligibleMap = { REG: {}, HIP: {} };
+  const currentWeek = Number(appState.currentWeek) || 0;
+
+  const platesREG = appState.platesREG || getProgramPlatesLocal("REG", appState.plates || []);
+  const platesHIP = appState.platesHIP || getProgramPlatesLocal("HIP", appState.plates || []);
+  const historyMapsREG = appState.historyMapsREG || (platesREG.length ? buildHistoryMaps_(platesREG) : null);
+  const historyMapsHIP = appState.historyMapsHIP || (platesHIP.length ? buildHistoryMaps_(platesHIP) : null);
+
+  ["REG", "HIP"].forEach((program) => {
+    const platesAll = program === "REG" ? platesREG : platesHIP;
+    const historyMaps = program === "REG" ? historyMapsREG : historyMapsHIP;
+    eligibleMap[program] = {};
+    for (let dayIndex = 1; dayIndex <= days; dayIndex++) {
+      const dayKey = String(dayIndex);
+      eligibleMap[program][dayKey] = {};
+      for (let i = 0; i < slots.length; i++) {
+        const slot = slots[i];
+        const list = buildEligibleListForSlot_(
+          menu,
+          platesAll,
+          appState.settings,
+          program,
+          dayIndex,
+          slot,
+          currentWeek,
+          historyMaps
+        );
+        eligibleMap[program][dayKey][slot] = list;
+      }
+    }
+  });
+
+  appState.eligibleMap = eligibleMap;
 }
 
 
@@ -963,6 +975,10 @@ async function loadState() {
   const state = await apiGet("state");
   appState = state;
 
+  // Precompute derived data used for eligibility checks.
+  initializeDerivedState();
+
+  // Optionally compute a full eligible map once (not strictly required for per-slot).
   await loadEligibleMap();
 
   setStatus("Loaded from backend.");
@@ -970,6 +986,7 @@ async function loadState() {
   renderMenu();
   updateControlsUi();
 }
+
 
 // === BUTTON HANDLERS ===
 
