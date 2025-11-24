@@ -5,6 +5,7 @@ const APPS_SCRIPT_BASE =
 // Global app state (mirrors what backend returns from action=state)
 let appState = null;
 let controlsWired = false;
+let currentViewProfile = "REG"; // "REG" or "HIP"
 
 // === SIMPLE API HELPERS ===
 
@@ -71,7 +72,7 @@ function groupMenuByDay(menu) {
   return byDay;
 }
 
-function buildDayCard(dayNumber, rows) {
+function buildDayCard(dayNumber, rows, profile) {
   const card = document.createElement("article");
   card.className = "day-card";
 
@@ -100,11 +101,14 @@ function buildDayCard(dayNumber, rows) {
     return card;
   }
 
-  // Collect Regular plates per slot
+  // Collect plates per slot for the selected profile
   const bySlot = {};
   rows.forEach((r) => {
     const slot = r.slot;
-    const name = r.regularPlateName || "";
+    const name =
+      profile === "HIP"
+        ? (r.hipPlateName || "")
+        : (r.regularPlateName || "");
     if (!slot || !name) return;
     bySlot[slot] = name;
   });
@@ -162,13 +166,25 @@ function buildDayCard(dayNumber, rows) {
 function renderMenu() {
   const menuSection = document.getElementById("menu");
   const container = document.getElementById("menu-days");
+  const heading = document.getElementById("menu-heading");
   if (!menuSection || !container) return;
 
   const menu = (appState && appState.menu) || [];
   if (!menu.length) {
-    container.innerHTML = "<p>No menu saved yet.</p>";
+    container.innerHTML = "<p class=\"empty-menu\">No menu saved yet.</p>";
+    if (heading) {
+      heading.textContent = "This week’s menu (Regular)";
+    }
     menuSection.hidden = false;
     return;
+  }
+
+  // Update heading based on current profile
+  if (heading) {
+    heading.textContent =
+      currentViewProfile === "HIP"
+        ? "This week’s menu (High protein)"
+        : "This week’s menu (Regular)";
   }
 
   const byDay = groupMenuByDay(menu);
@@ -180,7 +196,7 @@ function renderMenu() {
 
   dayNumbers.forEach((day) => {
     const rows = byDay[day] || [];
-    const card = buildDayCard(day, rows);
+    const card = buildDayCard(day, rows, currentViewProfile);
     container.appendChild(card);
   });
 
@@ -222,6 +238,8 @@ function wireControls() {
   const clearBtn = document.getElementById("btn-clear");
   const exportRegBtn = document.getElementById("btn-export-reg");
   const exportHipBtn = document.getElementById("btn-export-hip");
+  const viewRegBtn = document.getElementById("view-regular");
+  const viewHipBtn = document.getElementById("view-hip");
 
   if (genBtn) genBtn.addEventListener("click", handleGenerate);
   if (applyBtn) applyBtn.addEventListener("click", handleApply);
@@ -229,6 +247,31 @@ function wireControls() {
   if (clearBtn) clearBtn.addEventListener("click", handleClear);
   if (exportRegBtn) exportRegBtn.addEventListener("click", handleExportReg);
   if (exportHipBtn) exportHipBtn.addEventListener("click", handleExportHip);
+  if (viewRegBtn) viewRegBtn.addEventListener("click", () => setViewProfile("REG"));
+  if (viewHipBtn) viewHipBtn.addEventListener("click", () => setViewProfile("HIP"));
+}
+
+function setViewProfile(profile) {
+  if (profile !== "REG" && profile !== "HIP") return;
+  if (currentViewProfile === profile) return;
+
+  currentViewProfile = profile;
+
+  const regBtn = document.getElementById("view-regular");
+  const hipBtn = document.getElementById("view-hip");
+
+  if (regBtn && hipBtn) {
+    if (profile === "REG") {
+      regBtn.classList.add("btn-chip-active");
+      hipBtn.classList.remove("btn-chip-active");
+    } else {
+      hipBtn.classList.add("btn-chip-active");
+      regBtn.classList.remove("btn-chip-active");
+    }
+  }
+
+  // Re-render cards in the new profile
+  renderMenu();
 }
 
 // === LOAD STATE ===
