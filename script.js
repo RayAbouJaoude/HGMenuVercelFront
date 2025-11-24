@@ -223,12 +223,8 @@ function wireControls() {
   if (genBtn) genBtn.addEventListener("click", handleGenerate);
   if (applyBtn) applyBtn.addEventListener("click", handleApply);
   if (undoBtn) undoBtn.addEventListener("click", handleUndo);
-  if (exportRegBtn) exportRegBtn.addEventListener("click", () =>
-    handleExport("REG")
-  );
-  if (exportHipBtn) exportHipBtn.addEventListener("click", () =>
-    handleExport("HIP")
-  );
+  if (exportRegBtn) exportRegBtn.addEventListener("click", handleExportReg);
+  if (exportHipBtn) exportHipBtn.addEventListener("click", handleExportHip);
 }
 
 // === LOAD STATE ===
@@ -243,13 +239,13 @@ async function loadState() {
   updateControlsUi();
 }
 
-// === BUTTON HANDLERS (generate / apply / undo) ===
+// === BUTTON HANDLERS ===
 
 async function handleGenerate() {
   try {
     setStatus("Generating menu (backend rules)...");
     const currentMenu = (appState && appState.menu) || [];
-    const newMenu = await apiPost("generatemenu", { menu: currentMenu });
+    const newMenu = await apiPost("generateMenu", { menu: currentMenu });
     appState.menu = newMenu;
     // After generate, undo state doesn't change; keep hasUndo
     renderMenu();
@@ -268,7 +264,7 @@ async function handleApply() {
       return;
     }
     setStatus("Applying menu (updating history in Sheet)...");
-    const info = await apiPost("applymenu", { menu: appState.menu });
+    const info = await apiPost("applyMenu", { menu: appState.menu });
     setStatus(
       `Menu applied. Week ${info.currentWeek}, updated ${info.updatedCount} plates.`
     );
@@ -287,7 +283,7 @@ async function handleUndo() {
       return;
     }
     setStatus("Undoing last apply...");
-    const info = await apiPost("undomenu", {});
+    const info = await apiPost("undoMenu", {});
     setStatus(
       `Undo complete. Restored ${info.restoredCount} plates. Current week: ${info.currentWeek}.`
     );
@@ -299,188 +295,329 @@ async function handleUndo() {
   }
 }
 
-// === EXPORT HELPERS (MENU 84-STYLE JPG) ===
+// === EXPORT HANDLERS (use original layout) ===
 
-// Build inner meal list text for a day, given rows (REG or HIP names already chosen)
-function buildDayMealsForExport(rows, program) {
-  const bySlot = {};
-  rows.forEach((r) => {
-    if (r.isOff) return;
-    const slot = r.slot;
-    const name =
-      program === "HIP" ? r.hipPlateName || "" : r.regularPlateName || "";
-    if (!slot || !name) return;
-    bySlot[slot] = name;
-  });
-
-  const breakfast = bySlot["Breakfast"] || "";
-  const lunchA = bySlot["Lunch A"] || "";
-  const lunchB = bySlot["Lunch B"] || "";
-  const dinner = bySlot["Dinner"] || "";
-  const snack1 = bySlot["Snack1"] || "";
-  const snack2 = bySlot["Snack2"] || "";
-
-  let lunchText = "";
-  if (lunchA && lunchB) lunchText = `${lunchA} or ${lunchB}`;
-  else if (lunchA) lunchText = lunchA;
-  else if (lunchB) lunchText = lunchB;
-
-  const lines = [];
-  if (breakfast) lines.push({ label: "Breakfast", value: breakfast });
-  if (lunchText) lines.push({ label: "Lunch", value: lunchText });
-  if (dinner) lines.push({ label: "Dinner", value: dinner });
-  if (snack1) lines.push({ label: "Snack 1", value: snack1 });
-  if (snack2) lines.push({ label: "Snack 2", value: snack2 });
-
-  return lines;
-}
-
-// render menu data into a hidden DOM and download jpg
-async function renderAndDownloadExportImage(data, program) {
-  // Root off-screen container
-  const root = document.createElement("div");
-  root.className = "export-root";
-
-  const page = document.createElement("div");
-  page.className = "export-page";
-  root.appendChild(page);
-
-  const bg = document.createElement("div");
-  bg.className = "export-bg";
-  if (data.backgroundUrl) {
-    bg.style.backgroundImage = `url(${data.backgroundUrl})`;
-  }
-  page.appendChild(bg);
-
-  const overlay = document.createElement("div");
-  overlay.className = "export-overlay";
-  page.appendChild(overlay);
-
-  const content = document.createElement("div");
-  content.className = "export-content";
-  page.appendChild(content);
-
-  const titleEl = document.createElement("div");
-  titleEl.className = "export-title";
-  titleEl.textContent = data.title || "MENU";
-  content.appendChild(titleEl);
-
-  if (data.subtitle) {
-    const sub = document.createElement("div");
-    sub.className = "export-subtitle";
-    sub.textContent = data.subtitle;
-    content.appendChild(sub);
-  }
-
-  const grid = document.createElement("div");
-  grid.className = "export-days-grid";
-  content.appendChild(grid);
-
-  const menuByDay = data.menuByDay || {};
-  const offDays = new Set(data.offDays || []);
-  const days = Number(data.days) || 6;
-
-  for (let day = 1; day <= days; day++) {
-    const rows = menuByDay[day] || [];
-    const card = document.createElement("article");
-    card.className = "export-day-card";
-
-    const heading = document.createElement("h3");
-    heading.className = "export-day-heading";
-    heading.textContent = `Day ${day}`;
-    card.appendChild(heading);
-
-    if (offDays.has(day) || rows.some((r) => r.isOff)) {
-      card.classList.add("off");
-      const stamp = document.createElement("div");
-      stamp.className = "export-day-off-stamp";
-      stamp.textContent = "DAY OFF";
-      card.appendChild(stamp);
-    } else {
-      const lines = buildDayMealsForExport(rows, data.program || program);
-      lines.forEach((line) => {
-        const rowEl = document.createElement("div");
-        rowEl.className = "export-meal-line";
-
-        const label = document.createElement("span");
-        label.className = "export-meal-label";
-        label.textContent = line.label + ": ";
-        rowEl.appendChild(label);
-
-        const value = document.createElement("span");
-        value.className = "export-meal-value";
-        value.textContent = line.value;
-        rowEl.appendChild(value);
-
-        card.appendChild(rowEl);
-      });
-    }
-
-    grid.appendChild(card);
-  }
-
-  document.body.appendChild(root);
-
-  // Render to canvas
-  const canvas = await html2canvas(page, {
-    backgroundColor: null,
-    scale: 2,
-    useCORS: true,
-  });
-
-  // Convert to blob & trigger download
-  await new Promise((resolve, reject) => {
-    canvas.toBlob(
-      (blob) => {
-        if (!blob) {
-          reject(new Error("Failed to create image blob."));
-          return;
-        }
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        const suffix = program === "HIP" ? "-hip" : "-reg";
-        a.download = (data.title || "menu") + suffix + ".jpg";
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        URL.revokeObjectURL(url);
-        resolve();
-      },
-      "image/jpeg",
-      0.92
-    );
-  });
-
-  root.remove();
-}
-
-// Main export handler (calls backend for layout data)
-async function handleExport(program) {
+async function handleExportReg() {
   try {
     if (!appState || !Array.isArray(appState.menu) || !appState.menu.length) {
       setStatus("No menu to export.");
       return;
     }
-
-    setStatus(
-      `Preparing ${program === "HIP" ? "HIP" : "Regular"} menu image...`
-    );
-
-    const data = await apiPost("exportmenudata", {
+    setStatus("Exporting Regular JPG...");
+    const data = await apiPost("exportMenuJpgData", {
       menu: appState.menu,
-      program,
-      // let Apps Script decide default title / subtitle
+      // leave title + subtitle empty → server uses defaults (MENU 84 etc.)
       title: "",
-      subtitle: program === "HIP" ? "High in protein" : "",
+      subtitle: "",
+      program: "REG",
     });
-
-    await renderAndDownloadExportImage(data, program);
-    setStatus("Image downloaded.");
+    renderAndDownloadJpgFromExportData(data);
+    setStatus("Regular JPG ready for download.");
   } catch (err) {
     console.error(err);
-    setStatus("Error exporting menu: " + (err.message || err));
+    setStatus("Error exporting Regular JPG: " + (err.message || err));
   }
+}
+
+async function handleExportHip() {
+  try {
+    if (!appState || !Array.isArray(appState.menu) || !appState.menu.length) {
+      setStatus("No menu to export.");
+      return;
+    }
+    setStatus("Exporting HIP JPG...");
+    const data = await apiPost("exportMenuJpgData", {
+      menu: appState.menu,
+      title: "",
+      subtitle: "", // server will default to "High in protein" for HIP
+      program: "HIP",
+    });
+    renderAndDownloadJpgFromExportData(data);
+    setStatus("HIP JPG ready for download.");
+  } catch (err) {
+    console.error(err);
+    setStatus("Error exporting HIP JPG: " + (err.message || err));
+  }
+}
+
+// === ORIGINAL EXPORT RENDERER (unaltered, just moved here) ===
+
+function renderAndDownloadJpgFromExportData(data) {
+  const container = document.getElementById("exportCanvasContainer");
+  if (!container) {
+    setStatus("Export container not found.");
+    return;
+  }
+
+  // Clear previous content
+  container.innerHTML = "";
+
+  // Build export page wrapper
+  const page = document.createElement("div");
+  page.className = "export-page";
+  page.style.position = "relative";
+  page.style.width = "900px";
+  page.style.height = "1600px";
+  page.style.boxSizing = "border-box";
+  page.style.padding = "80px 40px 80px 40px";
+  page.style.fontFamily = "Arial, Helvetica, sans-serif";
+  page.style.backgroundColor = "#ffffff";
+  page.style.overflow = "hidden";
+
+  // Background image (if any)
+  if (data.backgroundUrl) {
+    const bg = document.createElement("img");
+    bg.src = data.backgroundUrl;
+    bg.style.position = "absolute";
+    bg.style.top = "0";
+    bg.style.left = "0";
+    bg.style.width = "100%";
+    bg.style.height = "100%";
+    bg.style.objectFit = "cover";
+    bg.style.zIndex = "0";
+    page.appendChild(bg);
+  }
+
+  // Content wrapper
+  const content = document.createElement("div");
+  content.style.position = "relative";
+  content.style.zIndex = "2";
+  content.style.height = "100%";
+  content.style.paddingTop = "380px";
+  content.style.boxSizing = "border-box";
+  page.appendChild(content);
+
+  // Header
+  const header = document.createElement("div");
+  header.style.position = "absolute";
+  header.style.top = "150px";
+  header.style.left = "40px";
+  header.style.right = "40px";
+  header.style.display = "flex";
+  header.style.justifyContent = "center";
+  header.style.alignItems = "flex-end";
+
+  const titleEl = document.createElement("div");
+  titleEl.textContent = data.title || "";
+  titleEl.style.fontFamily = '"Times New Roman", Georgia, serif';
+  titleEl.style.fontSize = "98px";
+  titleEl.style.letterSpacing = "2px";
+  titleEl.style.fontWeight = "400";
+
+  header.appendChild(titleEl);
+
+  if (data.subtitle) {
+    const subEl = document.createElement("div");
+    subEl.textContent = data.subtitle;
+    subEl.style.position = "absolute";
+    subEl.style.right = "0";
+    subEl.style.transform = "translateY(18px)";
+    subEl.style.fontFamily = "Arial, Helvetica, sans-serif";
+    subEl.style.fontSize = "22px";
+    subEl.style.fontWeight = "400";
+    header.appendChild(subEl);
+  }
+
+  content.appendChild(header);
+
+  // Grid wrap
+  const gridWrap = document.createElement("div");
+  gridWrap.style.width = "100%";
+  gridWrap.style.display = "flex";
+  gridWrap.style.justifyContent = "center";
+  content.appendChild(gridWrap);
+
+  const daysGrid = document.createElement("div");
+  daysGrid.style.width = "100%";
+  daysGrid.style.maxWidth = "820px";
+  daysGrid.style.display = "flex";
+  daysGrid.style.flexDirection = "column";
+  daysGrid.style.rowGap = "26px";
+  gridWrap.appendChild(daysGrid);
+
+  const totalDays = data.days;
+  const topRowCount = Math.min(totalDays, 3);
+  const bottomRowCount = totalDays - topRowCount;
+
+  function createDayCard(dayNumber) {
+    const mealsForDay = data.menuByDay[dayNumber] || [];
+
+    let breakfast = "";
+    let lunchA = "";
+    let lunchB = "";
+    let dinner = "";
+    let snack1 = "";
+    let snack2 = "";
+
+    mealsForDay.forEach((item) => {
+      const slot = item.slot;
+      const plate = item.plateName;
+      if (slot === "Breakfast") {
+        breakfast = plate;
+      } else if (slot === "Lunch A") {
+        lunchA = plate;
+      } else if (slot === "Lunch B") {
+        lunchB = plate;
+      } else if (slot === "Dinner") {
+        dinner = plate;
+      } else if (slot === "Snack1" || slot === "Snack 1") {
+        snack1 = plate;
+      } else if (slot === "Snack2" || slot === "Snack 2") {
+        snack2 = plate;
+      }
+    });
+
+    let lunchText = "";
+    if (lunchA && lunchB) {
+      lunchText = lunchA + " or " + lunchB;
+    } else if (lunchA) {
+      lunchText = lunchA;
+    } else if (lunchB) {
+      lunchText = lunchB;
+    }
+
+    const isExplicitOff =
+      Array.isArray(data.offDays) && data.offDays.indexOf(dayNumber) !== -1;
+    const isDayOff =
+      isExplicitOff ||
+      (!breakfast && !lunchText && !dinner && !snack1 && !snack2);
+
+    const card = document.createElement("div");
+    card.style.width = "250px";
+    card.style.minHeight = "360px";
+    card.style.background = "rgba(255,255,255,0.96)";
+    card.style.borderRadius = "48px";
+    card.style.padding = "22px 22px 20px 22px";
+    card.style.boxSizing = "border-box";
+    card.style.boxShadow = "0 4px 12px rgba(0,0,0,0.18)";
+    card.style.pageBreakInside = "avoid";
+
+    const dayTitle = document.createElement("div");
+    dayTitle.textContent = "Day " + dayNumber;
+    dayTitle.style.fontFamily = '"Times New Roman", Georgia, serif';
+    dayTitle.style.fontSize = "30px";
+    dayTitle.style.marginBottom = "12px";
+    dayTitle.style.textAlign = "center";
+    card.appendChild(dayTitle);
+
+    if (isDayOff) {
+      const wrapper = document.createElement("div");
+      wrapper.style.marginTop = "80px";
+      wrapper.style.textAlign = "center";
+      const stamp = document.createElement("span");
+      stamp.textContent = "DAY OFF";
+      stamp.style.display = "inline-block";
+      stamp.style.padding = "10px 36px";
+      stamp.style.border = "4px solid #b71c1c";
+      stamp.style.color = "#b71c1c";
+      stamp.style.fontFamily = '"Arial Black", Impact, sans-serif';
+      stamp.style.fontSize = "32px";
+      stamp.style.fontStyle = "italic";
+      stamp.style.textTransform = "uppercase";
+      stamp.style.letterSpacing = "2px";
+      stamp.style.transform = "rotate(-8deg)";
+      stamp.style.borderRadius = "8px";
+      wrapper.appendChild(stamp);
+      card.appendChild(wrapper);
+    } else {
+      const meals = document.createElement("div");
+      meals.style.fontFamily = "Arial, Helvetica, sans-serif";
+      meals.style.fontSize = "18px";
+      meals.style.lineHeight = "1.35";
+
+      function addLine(label, text) {
+        if (!text) return;
+        const line = document.createElement("span");
+        line.style.display = "block";
+        line.style.marginBottom = "2px";
+
+        const lbl = document.createElement("span");
+        lbl.style.fontWeight = "700";
+        lbl.textContent = label + ": ";
+
+        const val = document.createElement("span");
+        val.textContent = text;
+
+        line.appendChild(lbl);
+        line.appendChild(val);
+        meals.appendChild(line);
+      }
+
+      addLine("Breakfast", breakfast);
+      addLine("Lunch", lunchText);
+      addLine("Dinner", dinner);
+      addLine("Snack 1", snack1);
+      addLine("Snack 2", snack2);
+
+      card.appendChild(meals);
+    }
+
+    return card;
+  }
+
+  // TOP ROW
+  const topRow = document.createElement("div");
+  topRow.style.display = "flex";
+  topRow.style.justifyContent = "space-between";
+  daysGrid.appendChild(topRow);
+
+  for (let d = 1; d <= topRowCount; d++) {
+    topRow.appendChild(createDayCard(d));
+  }
+
+  // BOTTOM ROW
+  if (bottomRowCount > 0) {
+    const bottomRow = document.createElement("div");
+    bottomRow.style.display = "flex";
+    bottomRow.style.justifyContent =
+      bottomRowCount === 2 ? "center" : "space-between";
+    if (bottomRowCount === 2) {
+      bottomRow.style.columnGap = "140px";
+    }
+    daysGrid.appendChild(bottomRow);
+
+    for (let d2 = topRowCount + 1; d2 <= totalDays; d2++) {
+      bottomRow.appendChild(createDayCard(d2));
+    }
+  }
+
+  container.appendChild(page);
+
+  // Use html2canvas to render to JPG
+  html2canvas(page, {
+    backgroundColor: null,
+    scale: 2,
+  })
+    .then((canvas) => {
+      canvas.toBlob(
+        (blob) => {
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+
+          // Base title from data
+          const baseTitle = data.title || "Menu";
+
+          // If HIP, append " - HIP" to the title for the file name
+          const fileTitle =
+            data.program === "HIP" ? baseTitle + " - HIP" : baseTitle;
+
+          const fileName = fileTitle + ".jpg";
+
+          a.href = url;
+          a.download = fileName;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          URL.revokeObjectURL(url);
+        },
+        "image/jpeg",
+        0.95
+      );
+    })
+    .catch((err) => {
+      console.error(err);
+      setStatus("Error rendering JPG: " + err);
+    });
 }
 
 // === BOOT ===

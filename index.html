@@ -5,8 +5,6 @@
     <title>HG Menu Planner</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="stylesheet" href="./style.css" />
-    <!-- NEW: html2canvas for JPG export -->
-    <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
   </head>
   <body>
     <header class="app-header">
@@ -47,18 +45,20 @@
           Undo last apply
         </button>
 
-        <!-- NEW: export buttons -->
+        <!-- NEW: exports (use original layout) -->
         <button id="btn-export-reg" class="btn btn-secondary" disabled>
-          Download Regular JPG
+          Export Regular JPG
         </button>
         <button id="btn-export-hip" class="btn btn-secondary" disabled>
-          Download HIP JPG
+          Export HIP JPG
         </button>
       </section>
 
       <section id="menu" class="menu-section" hidden>
         <h2>This week’s menu (Regular)</h2>
-        <div id="menu-days" class="days-list"></div>
+        <div id="menu-days" class="days-list">
+          <!-- Day cards injected by script.js -->
+        </div>
       </section>
     </main>
 
@@ -66,6 +66,14 @@
       <small>Backend: Google Sheets &amp; Apps Script · Frontend: Vercel static site</small>
     </footer>
 
+    <!-- html2canvas for JPG export (same version as old project) -->
+    <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
     <script src="./script.js"></script>
+
+    <!-- Hidden canvas container (same as old project) -->
+    <div
+      id="exportCanvasContainer"
+      style="position:fixed; top:-9999px; left:-9999px; width:900px; height:1600px; overflow:hidden;"
+    ></div>
   </body>
 </html>
