@@ -1,10 +1,44 @@
-// script.js
-// Weekly menu page: summary, generation, apply/undo, export, and light day editing.
+// === CONFIG: your Apps Script backend URL ===
+const APPS_SCRIPT_BASE =
+  "https://script.google.com/macros/s/AKfycbwFydMflgAKhz01uHKQxMj1IW5f9CDxAWY4mT1xD6QBXI0cUrOTn_TJ1W46lEA_Xvs/exec";
 
 // Global app state (mirrors what backend returns from action=state)
 let appState = null;
 let controlsWired = false;
-let currentViewProfile = "REG"; // "REG" or "HIP"
+
+// Cache of eligible plates per (program|day|slot)
+let eligibleCache = {};
+
+// === SIMPLE API HELPERS ===
+
+async function apiGet(action) {
+  const url = `${APPS_SCRIPT_BASE}?action=${encodeURIComponent(action)}`;
+  const res = await fetch(url);
+  const json = await res.json();
+  if (!json.ok) throw new Error(json.error || "Unknown error from backend");
+  return json.data;
+}
+
+async function apiPost(action, body) {
+  const url = `${APPS_SCRIPT_BASE}?action=${encodeURIComponent(action)}`;
+
+  const res = await fetch(url, {
+    method: "POST",
+    // IMPORTANT: no custom headers here → avoids CORS preflight
+    body: JSON.stringify(body || {}),
+  });
+
+  const text = await res.text();
+  let json;
+  try {
+    json = JSON.parse(text);
+  } catch (e) {
+    throw new Error("Invalid JSON from backend: " + text.slice(0, 200));
+  }
+
+  if (!json.ok) throw new Error(json.error || "Unknown error from backend");
+  return json.data;
+}
 
 // === UI HELPERS ===
 
@@ -40,47 +74,21 @@ function groupMenuByDay(menu) {
   return byDay;
 }
 
-// Slot → meal key used for filtering plate options
-function getSlotMealKey(slot) {
-  const s = (slot || "").toString().toLowerCase();
-  if (s.includes("breakfast")) return "breakfast";
-  if (s.startsWith("lunch")) return "lunch";
-  if (s.includes("dinner")) return "dinner";
-  if (s.includes("snack1")) return "snack1";
-  if (s.includes("snack2")) return "snack2";
-  return "";
-}
-
-// Get plate options for this profile + slot, based on Bank data from state
-function getPlatesForSlot(profile, slot) {
-  if (!appState || !Array.isArray(appState.plates)) return [];
-  const key = getSlotMealKey(slot);
-  const plates = appState.plates || [];
-  if (!key) {
-    return plates
-      .filter((p) => p && p.active !== false && p.name)
-      .slice()
-      .sort((a, b) => a.name.localeCompare(b.name));
+function getSlotsOrder() {
+  if (
+    appState &&
+    appState.settings &&
+    Array.isArray(appState.settings.slots) &&
+    appState.settings.slots.length
+  ) {
+    return appState.settings.slots;
   }
-
-  return plates
-    .filter((p) => {
-      if (!p || p.active === false || !p.name) return false;
-      const mealRaw =
-        profile === "HIP" ? p.hipMeal || "" : p.mealRegular || "";
-      const m = mealRaw.toString().toLowerCase();
-      if (!m) return false;
-      if (key === "lunch") return m.includes("lunch");
-      if (key === "snack1") return m.includes("snack1") || m.includes("snack 1");
-      if (key === "snack2") return m.includes("snack2") || m.includes("snack 2");
-      return m.includes(key);
-    })
-    .slice()
-    .sort((a, b) => a.name.localeCompare(b.name));
+  // fallback
+  return ["Breakfast", "Lunch A", "Lunch B", "Dinner", "Snack1", "Snack2"];
 }
 
-// Build one day card (view-only, plus Edit button)
-function buildDayCard(dayNumber, rows, profile) {
+// Build a fully editable day card (REG + HIP side by side)
+function buildDayCard(dayNumber, rows) {
   const card = document.createElement("article");
   card.className = "day-card";
 
@@ -88,7 +96,9 @@ function buildDayCard(dayNumber, rows, profile) {
   header.className = "day-header";
 
   const left = document.createElement("div");
-  left.className = "day-header-left";
+  left.style.display = "flex";
+  left.style.flexDirection = "column";
+  left.style.gap = "2px";
 
   const title = document.createElement("div");
   title.className = "day-title";
@@ -100,96 +110,147 @@ function buildDayCard(dayNumber, rows, profile) {
   chip.textContent = `${rows.length} slots`;
   left.appendChild(chip);
 
-  const right = document.createElement("div");
-  right.className = "day-header-right";
+  header.appendChild(left);
 
-  const editBtn = document.createElement("button");
-  editBtn.type = "button";
-  editBtn.className = "btn btn-secondary btn-sm day-edit-btn";
-  editBtn.textContent = "Edit";
-  editBtn.addEventListener("click", (ev) => {
-    ev.stopPropagation();
-    openDayEditor(dayNumber, rows);
+  const dayIsOff = rows.some((r) => r.isOff);
+
+  const offLabel = document.createElement("label");
+  offLabel.className = "day-off-toggle";
+
+  const offCheckbox = document.createElement("input");
+  offCheckbox.type = "checkbox";
+  offCheckbox.checked = dayIsOff;
+  offCheckbox.addEventListener("change", () => {
+    handleDayOffToggle(dayNumber, offCheckbox.checked);
   });
 
-  right.appendChild(editBtn);
+  const offText = document.createElement("span");
+  offText.textContent = "Day off";
 
-  header.appendChild(left);
-  header.appendChild(right);
+  offLabel.appendChild(offCheckbox);
+  offLabel.appendChild(offText);
+
+  header.appendChild(offLabel);
 
   card.appendChild(header);
 
-  const isOff = rows.some((r) => r.isOff);
+  const body = document.createElement("div");
+  body.className = "day-body";
 
-  if (isOff) {
-    const off = document.createElement("div");
-    off.className = "day-off";
-    off.textContent = "Day off — no meals planned.";
-    card.appendChild(off);
-    return card;
-  }
+  const slotsOrder = getSlotsOrder();
 
-  // Collect plates per slot for the selected profile
-  const bySlot = {};
-  rows.forEach((r) => {
-    const slot = r.slot;
-    const name =
-      profile === "HIP" ? r.hipPlateName || "" : r.regularPlateName || "";
-    if (!slot || !name) return;
-    bySlot[slot] = name;
+  slotsOrder.forEach((slot) => {
+    const rowForSlot =
+      rows.find((r) => r.slot === slot) ||
+      null;
+
+    const regName = rowForSlot ? (rowForSlot.regularPlateName || "") : "";
+    const hipName = rowForSlot ? (rowForSlot.hipPlateName || "") : "";
+
+    const slotRowEl = document.createElement("div");
+    slotRowEl.className = "slot-row";
+
+    const labelEl = document.createElement("div");
+    labelEl.className = "slot-label";
+    labelEl.textContent = slot;
+    slotRowEl.appendChild(labelEl);
+
+    // REG column
+    const regWrap = document.createElement("div");
+    regWrap.className = "slot-select-wrapper";
+
+    const regProfileLabel = document.createElement("div");
+    regProfileLabel.className = "slot-profile-label";
+    regProfileLabel.textContent = "REG";
+    regWrap.appendChild(regProfileLabel);
+
+    const regSelect = document.createElement("select");
+    regSelect.className = "slot-select";
+    regSelect.dataset.program = "REG";
+    regSelect.dataset.dayIndex = String(dayNumber);
+    regSelect.dataset.slot = slot;
+
+    const noneOptR = document.createElement("option");
+    noneOptR.value = "";
+    noneOptR.textContent = "— None —";
+    regSelect.appendChild(noneOptR);
+
+    if (regName) {
+      const currentOpt = document.createElement("option");
+      currentOpt.value = regName;
+      currentOpt.textContent = regName;
+      regSelect.appendChild(currentOpt);
+      regSelect.value = regName;
+    }
+
+    if (dayIsOff) regSelect.disabled = true;
+
+    regSelect.addEventListener("focus", () => {
+      ensureOptionsLoadedForSelect(regSelect);
+    });
+    regSelect.addEventListener("change", () => {
+      handleSlotChange(regSelect);
+    });
+
+    regWrap.appendChild(regSelect);
+    slotRowEl.appendChild(regWrap);
+
+    // HIP column
+    const hipWrap = document.createElement("div");
+    hipWrap.className = "slot-select-wrapper";
+
+    const hipProfileLabel = document.createElement("div");
+    hipProfileLabel.className = "slot-profile-label";
+    hipProfileLabel.textContent = "HIP";
+    hipWrap.appendChild(hipProfileLabel);
+
+    const hipSelect = document.createElement("select");
+    hipSelect.className = "slot-select";
+    hipSelect.dataset.program = "HIP";
+    hipSelect.dataset.dayIndex = String(dayNumber);
+    hipSelect.dataset.slot = slot;
+
+    const noneOptH = document.createElement("option");
+    noneOptH.value = "";
+    noneOptH.textContent = "— None —";
+    hipSelect.appendChild(noneOptH);
+
+    if (hipName) {
+      const currentOptH = document.createElement("option");
+      currentOptH.value = hipName;
+      currentOptH.textContent = hipName;
+      hipSelect.appendChild(currentOptH);
+      hipSelect.value = hipName;
+    }
+
+    if (dayIsOff) hipSelect.disabled = true;
+
+    hipSelect.addEventListener("focus", () => {
+      ensureOptionsLoadedForSelect(hipSelect);
+    });
+    hipSelect.addEventListener("change", () => {
+      handleSlotChange(hipSelect);
+    });
+
+    hipWrap.appendChild(hipSelect);
+    slotRowEl.appendChild(hipWrap);
+
+    body.appendChild(slotRowEl);
   });
 
-  const meals = document.createElement("div");
-  meals.className = "meals";
+  card.appendChild(body);
 
-  function addMealLine(label, value) {
-    const line = document.createElement("div");
-    line.className = "meal-line";
-
-    const lbl = document.createElement("span");
-    lbl.className = "meal-label";
-    lbl.textContent = label + ":";
-    line.appendChild(lbl);
-
-    const val = document.createElement("span");
-    val.className = "meal-value";
-    val.textContent = value || "—";
-    line.appendChild(val);
-
-    meals.appendChild(line);
-  }
-
-  const breakfast = bySlot["Breakfast"] || "";
-  const lunchA = bySlot["Lunch A"] || "";
-  const lunchB = bySlot["Lunch B"] || "";
-  const dinner = bySlot["Dinner"] || "";
-  const snack1 = bySlot["Snack1"] || "";
-  const snack2 = bySlot["Snack2"] || "";
-
-  let lunchText = "";
-  if (lunchA && lunchB) lunchText = `${lunchA} or ${lunchB}`;
-  else if (lunchA) lunchText = lunchA;
-  else if (lunchB) lunchText = lunchB;
-
-  if (breakfast) addMealLine("Breakfast", breakfast);
-  if (lunchText) addMealLine("Lunch", lunchText);
-  if (dinner) addMealLine("Dinner", dinner);
-  if (snack1) addMealLine("Snack 1", snack1);
-  if (snack2) addMealLine("Snack 2", snack2);
-
-  if (!breakfast && !lunchText && !dinner && !snack1 && !snack2) {
-    const off = document.createElement("div");
-    off.className = "day-off";
-    off.textContent = "Day off — no meals planned.";
-    card.appendChild(off);
-  } else {
-    card.appendChild(meals);
+  // If the whole day is off, show a small banner
+  if (dayIsOff) {
+    const offInfo = document.createElement("div");
+    offInfo.className = "day-off";
+    offInfo.textContent = "Day off — no meals planned.";
+    card.appendChild(offInfo);
   }
 
   return card;
 }
 
-// Render all cards for current profile
 function renderMenu() {
   const menuSection = document.getElementById("menu");
   const container = document.getElementById("menu-days");
@@ -198,20 +259,17 @@ function renderMenu() {
 
   const menu = (appState && appState.menu) || [];
   if (!menu.length) {
-    container.innerHTML = '<p class="empty-menu">No menu saved yet.</p>';
+    container.innerHTML =
+      '<p class="empty-menu">No menu rows yet. Generate to fill slots, or edit manually.</p>';
     if (heading) {
-      heading.textContent = "This week’s menu (Regular)";
+      heading.textContent = "This week’s menu";
     }
     menuSection.hidden = false;
     return;
   }
 
-  // Update heading based on current profile
   if (heading) {
-    heading.textContent =
-      currentViewProfile === "HIP"
-        ? "This week’s menu (High protein)"
-        : "This week’s menu (Regular)";
+    heading.textContent = "This week’s menu";
   }
 
   const byDay = groupMenuByDay(menu);
@@ -223,192 +281,11 @@ function renderMenu() {
 
   dayNumbers.forEach((day) => {
     const rows = byDay[day] || [];
-    const card = buildDayCard(day, rows, currentViewProfile);
+    const card = buildDayCard(day, rows);
     container.appendChild(card);
   });
 
   menuSection.hidden = false;
-}
-
-// === DAY EDITOR OVERLAY ===
-
-function openDayEditor(dayNumber, rows) {
-  if (!rows || !rows.length) return;
-
-  const overlay = document.createElement("div");
-  overlay.className = "menu-editor-overlay";
-
-  const panel = document.createElement("div");
-  panel.className = "menu-editor-panel";
-  overlay.appendChild(panel);
-
-  // Close on backdrop click
-  overlay.addEventListener("click", (e) => {
-    if (e.target === overlay) {
-      document.body.removeChild(overlay);
-    }
-  });
-
-  const header = document.createElement("div");
-  header.className = "menu-editor-header";
-
-  const title = document.createElement("h2");
-  title.className = "menu-editor-title";
-  title.textContent = `Edit Day ${dayNumber} (${
-    currentViewProfile === "HIP" ? "High protein" : "Regular"
-  })`;
-  header.appendChild(title);
-
-  const subtitle = document.createElement("p");
-  subtitle.className = "menu-editor-subtitle";
-  subtitle.textContent =
-    "Changes are saved locally. Use Apply menu to update the Sheet.";
-  header.appendChild(subtitle);
-
-  panel.appendChild(header);
-
-  // Local copy, so Cancel can discard changes
-  const localRows = rows.map((r) => ({
-    dayIndex: r.dayIndex,
-    slot: r.slot,
-    isOff: !!r.isOff,
-    regularPlateName: r.regularPlateName || "",
-    hipPlateName: r.hipPlateName || "",
-  }));
-  let localIsOff = localRows.some((r) => r.isOff);
-
-  const dayOffContainer = document.createElement("div");
-  dayOffContainer.className = "menu-editor-dayoff";
-  const dayOffLabel = document.createElement("label");
-  dayOffLabel.className = "field-label-inline";
-  const dayOffCheckbox = document.createElement("input");
-  dayOffCheckbox.type = "checkbox";
-  dayOffCheckbox.checked = localIsOff;
-  const dayOffSpan = document.createElement("span");
-  dayOffSpan.textContent = "Day off — no meals planned.";
-  dayOffLabel.appendChild(dayOffCheckbox);
-  dayOffLabel.appendChild(dayOffSpan);
-  dayOffContainer.appendChild(dayOffLabel);
-  panel.appendChild(dayOffContainer);
-
-  const body = document.createElement("div");
-  body.className = "menu-editor-body";
-
-  function applyDisabledState() {
-    const disabled = localIsOff;
-    body.querySelectorAll("select").forEach((sel) => {
-      sel.disabled = disabled;
-    });
-  }
-
-  localRows.forEach((lr, idx) => {
-    const rowEl = document.createElement("div");
-    rowEl.className = "menu-editor-row";
-
-    const slotLabel = document.createElement("div");
-    slotLabel.className = "menu-editor-slot";
-    slotLabel.textContent = lr.slot;
-    rowEl.appendChild(slotLabel);
-
-    const selectWrap = document.createElement("div");
-    selectWrap.className = "menu-editor-selectwrap";
-
-    const select = document.createElement("select");
-    select.className = "field-input menu-editor-select";
-
-    const emptyOpt = document.createElement("option");
-    emptyOpt.value = "";
-    emptyOpt.textContent = "— No plate —";
-    select.appendChild(emptyOpt);
-
-    const options = getPlatesForSlot(currentViewProfile, lr.slot);
-    options.forEach((p) => {
-      const opt = document.createElement("option");
-      opt.value = p.name;
-      opt.textContent = p.name;
-      select.appendChild(opt);
-    });
-
-    const currentName =
-      currentViewProfile === "HIP" ? lr.hipPlateName : lr.regularPlateName;
-    select.value = currentName || "";
-    select.dataset.index = String(idx);
-
-    select.addEventListener("change", (e) => {
-      const index = Number(e.target.dataset.index);
-      const name = e.target.value || "";
-      const rowRef = localRows[index];
-      if (!rowRef) return;
-      if (currentViewProfile === "HIP") {
-        rowRef.hipPlateName = name;
-      } else {
-        rowRef.regularPlateName = name;
-      }
-    });
-
-    selectWrap.appendChild(select);
-    rowEl.appendChild(selectWrap);
-    body.appendChild(rowEl);
-  });
-
-  panel.appendChild(body);
-
-  dayOffCheckbox.addEventListener("change", () => {
-    localIsOff = !!dayOffCheckbox.checked;
-    localRows.forEach((r) => {
-      r.isOff = localIsOff;
-    });
-    applyDisabledState();
-  });
-
-  applyDisabledState();
-
-  const footer = document.createElement("div");
-  footer.className = "menu-editor-footer";
-
-  const cancelBtn = document.createElement("button");
-  cancelBtn.type = "button";
-  cancelBtn.className = "btn btn-secondary btn-sm";
-  cancelBtn.textContent = "Cancel";
-  cancelBtn.addEventListener("click", () => {
-    document.body.removeChild(overlay);
-  });
-
-  const saveBtn = document.createElement("button");
-  saveBtn.type = "button";
-  saveBtn.className = "btn btn-primary btn-sm";
-  saveBtn.textContent = "Save";
-  saveBtn.addEventListener("click", () => {
-    if (!appState || !Array.isArray(appState.menu)) {
-      document.body.removeChild(overlay);
-      return;
-    }
-
-    // Commit local changes back into appState.menu
-    appState.menu.forEach((mrow) => {
-      if (Number(mrow.dayIndex) !== dayNumber) return;
-      const lr = localRows.find((r) => r.slot === mrow.slot);
-      if (!lr) return;
-      mrow.isOff = lr.isOff;
-      mrow.regularPlateName = lr.regularPlateName || "";
-      mrow.hipPlateName = lr.hipPlateName || "";
-    });
-
-    renderMenu();
-    updateControlsUi();
-    setStatus(
-      `Day ${dayNumber} updated for ${
-        currentViewProfile === "HIP" ? "High protein" : "Regular"
-      } (not yet applied).`
-    );
-    document.body.removeChild(overlay);
-  });
-
-  footer.appendChild(cancelBtn);
-  footer.appendChild(saveBtn);
-  panel.appendChild(footer);
-
-  document.body.appendChild(overlay);
 }
 
 // === CONTROLS (buttons) ===
@@ -446,8 +323,6 @@ function wireControls() {
   const clearBtn = document.getElementById("btn-clear");
   const exportRegBtn = document.getElementById("btn-export-reg");
   const exportHipBtn = document.getElementById("btn-export-hip");
-  const viewRegBtn = document.getElementById("view-regular");
-  const viewHipBtn = document.getElementById("view-hip");
 
   if (genBtn) genBtn.addEventListener("click", handleGenerate);
   if (applyBtn) applyBtn.addEventListener("click", handleApply);
@@ -455,33 +330,74 @@ function wireControls() {
   if (clearBtn) clearBtn.addEventListener("click", handleClear);
   if (exportRegBtn) exportRegBtn.addEventListener("click", handleExportReg);
   if (exportHipBtn) exportHipBtn.addEventListener("click", handleExportHip);
-  if (viewRegBtn)
-    viewRegBtn.addEventListener("click", () => setViewProfile("REG"));
-  if (viewHipBtn)
-    viewHipBtn.addEventListener("click", () => setViewProfile("HIP"));
 }
 
-function setViewProfile(profile) {
-  if (profile !== "REG" && profile !== "HIP") return;
-  if (currentViewProfile === profile) return;
+// === ELIGIBLE OPTIONS (dropdown) ===
 
-  currentViewProfile = profile;
+async function getEligibleOptions(program, dayIndex, slot) {
+  if (!appState || !Array.isArray(appState.menu)) return [];
 
-  const regBtn = document.getElementById("view-regular");
-  const hipBtn = document.getElementById("view-hip");
+  const key = `${program}|${dayIndex}|${slot}`;
+  if (eligibleCache[key]) return eligibleCache[key];
 
-  if (regBtn && hipBtn) {
-    if (profile === "REG") {
-      regBtn.classList.add("btn-chip-active");
-      hipBtn.classList.remove("btn-chip-active");
-    } else {
-      hipBtn.classList.add("btn-chip-active");
-      regBtn.classList.remove("btn-chip-active");
+  const data = await apiPost("eligiblePlates", {
+    program,
+    dayIndex,
+    slot,
+    menu: appState.menu,
+  });
+
+  const plates = (data && data.plates) || [];
+  eligibleCache[key] = plates;
+  return plates;
+}
+
+async function ensureOptionsLoadedForSelect(selectEl) {
+  if (!selectEl || selectEl.disabled) return;
+  if (selectEl.dataset.loaded === "1") return;
+
+  const program = selectEl.dataset.program;
+  const dayIndex = Number(selectEl.dataset.dayIndex);
+  const slot = selectEl.dataset.slot;
+  const currentValue = selectEl.value || "";
+
+  try {
+    selectEl.dataset.loaded = "loading";
+    const plates = await getEligibleOptions(program, dayIndex, slot);
+
+    // rebuild options
+    selectEl.innerHTML = "";
+
+    const noneOpt = document.createElement("option");
+    noneOpt.value = "";
+    noneOpt.textContent = "— None —";
+    selectEl.appendChild(noneOpt);
+
+    let hasCurrent = false;
+    plates.forEach((p) => {
+      const opt = document.createElement("option");
+      opt.value = p.name;
+      opt.textContent = p.name;
+      if (p.name === currentValue) {
+        hasCurrent = true;
+      }
+      selectEl.appendChild(opt);
+    });
+
+    if (currentValue && !hasCurrent) {
+      const currentOpt = document.createElement("option");
+      currentOpt.value = currentValue;
+      currentOpt.textContent = currentValue + " (may break rules)";
+      selectEl.insertBefore(currentOpt, noneOpt.nextSibling);
     }
-  }
 
-  // Re-render cards in the new profile
-  renderMenu();
+    selectEl.value = currentValue || "";
+    selectEl.dataset.loaded = "1";
+  } catch (err) {
+    console.error(err);
+    setStatus("Error loading options: " + (err.message || err));
+    selectEl.dataset.loaded = "";
+  }
 }
 
 // === LOAD STATE ===
@@ -504,10 +420,11 @@ async function handleGenerate() {
     const currentMenu = (appState && appState.menu) || [];
     const newMenu = await apiPost("generateMenu", { menu: currentMenu });
     appState.menu = newMenu;
-    // After generate, undo state doesn't change; keep hasUndo
+    eligibleCache = {};
+    await apiPost("saveMenu", { menu: appState.menu });
     renderMenu();
     updateControlsUi();
-    setStatus("Menu generated.");
+    setStatus("Menu generated and saved.");
   } catch (err) {
     console.error(err);
     setStatus("Error generating menu: " + (err.message || err));
@@ -542,7 +459,8 @@ async function handleClear() {
 
     setStatus("Clearing menu...");
     await apiPost("clearMenu", {}); // calls action=clearMenu
-    await loadState(); // refresh state (menu empty, undo gone)
+    await loadState(); // refresh state (blank grid, undo gone)
+    eligibleCache = {};
     setStatus("Menu cleared.");
   } catch (err) {
     console.error(err);
@@ -566,6 +484,66 @@ async function handleUndo() {
   } catch (err) {
     console.error(err);
     setStatus("Error undoing: " + (err.message || err));
+  }
+}
+
+async function handleDayOffToggle(dayIndex, isOff) {
+  try {
+    if (!appState || !Array.isArray(appState.menu)) return;
+
+    // Update all rows for this day
+    appState.menu.forEach((row) => {
+      if (Number(row.dayIndex) === Number(dayIndex)) {
+        row.isOff = isOff;
+      }
+    });
+
+    eligibleCache = {};
+    setStatus("Saving day state...");
+    await apiPost("saveMenu", { menu: appState.menu });
+    renderMenu();
+    updateControlsUi();
+    setStatus(isOff ? `Marked Day ${dayIndex} as off.` : `Day ${dayIndex} is active.`);
+  } catch (err) {
+    console.error(err);
+    setStatus("Error updating day off: " + (err.message || err));
+  }
+}
+
+async function handleSlotChange(selectEl) {
+  const program = selectEl.dataset.program;
+  const dayIndex = Number(selectEl.dataset.dayIndex);
+  const slot = selectEl.dataset.slot;
+  const value = selectEl.value || "";
+
+  if (!appState || !Array.isArray(appState.menu)) {
+    setStatus("Internal error: menu not loaded.");
+    return;
+  }
+
+  const row = appState.menu.find(
+    (r) => Number(r.dayIndex) === dayIndex && r.slot === slot
+  );
+  if (!row) {
+    setStatus("Internal error: slot not found.");
+    return;
+  }
+
+  if (program === "REG") {
+    row.regularPlateName = value;
+  } else {
+    row.hipPlateName = value;
+  }
+
+  try {
+    eligibleCache = {};
+    setStatus("Saving menu...");
+    await apiPost("saveMenu", { menu: appState.menu });
+    setStatus("Menu saved.");
+    updateControlsUi();
+  } catch (err) {
+    console.error(err);
+    setStatus("Error saving menu: " + (err.message || err));
   }
 }
 
@@ -614,7 +592,7 @@ async function handleExportHip() {
   }
 }
 
-// === ORIGINAL EXPORT RENDERER (unaltered) ===
+// === ORIGINAL EXPORT RENDERER (unaltered, just moved here) ===
 
 function renderAndDownloadJpgFromExportData(data) {
   const container = document.getElementById("exportCanvasContainer");
@@ -649,7 +627,7 @@ function renderAndDownloadJpgFromExportData(data) {
     bg.style.height = "100%";
     bg.style.objectFit = "cover";
     bg.style.zIndex = "0";
-    page.appendChild(bg);
+     page.appendChild(bg);
   }
 
   // Content wrapper

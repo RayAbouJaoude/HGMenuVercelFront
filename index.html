@@ -9,18 +9,6 @@
   <body>
     <header class="app-header">
       <h1>HG Menu Planner</h1>
-
-      <nav class="app-nav">
-        <a href="index.html" class="app-nav-link app-nav-link-active">
-          Weekly menu
-        </a>
-        <a href="bank.html" class="app-nav-link">
-          Plate bank
-        </a>
-        <a href="settings.html" class="app-nav-link">
-          Settings
-        </a>
-      </nav>
     </header>
 
     <main class="app-main">
@@ -70,31 +58,19 @@
         </button>
       </section>
 
-      <!-- view toggle -->
-      <section class="view-section">
-        <div class="view-toggle">
-          <span>View:</span>
-          <button id="view-regular" class="btn btn-chip btn-chip-active">
-            Regular
-          </button>
-          <button id="view-hip" class="btn btn-chip">
-            High protein
-          </button>
-        </div>
-      </section>
-
       <section id="menu" class="menu-section" hidden>
-        <h2 id="menu-heading">This week’s menu (Regular)</h2>
-        <p class="menu-hint">
-          Tap <strong>Edit</strong> on any day to tweak plates for that profile. Changes are local until you apply.
-        </p>
+        <h2 id="menu-heading">This week’s menu</h2>
+        <p class="menu-hint">Tap a slot to pick a plate. Generate fills empty slots using your rules.</p>
         <div id="menu-days" class="days-list"></div>
       </section>
     </main>
 
+    <footer class="app-footer">
+      <!-- Intentionally left minimal -->
+    </footer>
+
     <!-- html2canvas for JPG export (same version as old project) -->
     <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
-    <script src="./api.js"></script>
     <script src="./script.js"></script>
 
     <!-- Hidden canvas container (same as old project) -->
