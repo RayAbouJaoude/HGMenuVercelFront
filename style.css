@@ -1,0 +1,218 @@
+:root {
+  --bg: #0f172a;
+  --card-bg: #020617;
+  --card-border: #1e293b;
+  --accent: #22c55e;
+  --accent-soft: rgba(34, 197, 94, 0.1);
+  --text-main: #f9fafb;
+  --text-muted: #9ca3af;
+  --chip-bg: #111827;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    sans-serif;
+  background: radial-gradient(circle at top, #0b1120 0, #020617 45%, #020617 100%);
+  color: var(--text-main);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* HEADER */
+
+.app-header {
+  padding: 16px 16px 8px;
+  text-align: center;
+}
+
+.app-header h1 {
+  margin: 0;
+  font-size: 1.5rem;
+  letter-spacing: 0.04em;
+}
+
+.app-subtitle {
+  margin: 4px 0 0;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+/* MAIN */
+
+.app-main {
+  flex: 1;
+  padding: 8px 16px 16px;
+  max-width: 960px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+/* STATUS */
+
+.status {
+  background: rgba(15, 23, 42, 0.8);
+  border-radius: 999px;
+  padding: 8px 14px;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  margin-bottom: 10px;
+}
+
+/* SUMMARY CARD */
+
+.summary-card {
+  background: rgba(15, 23, 42, 0.9);
+  border-radius: 16px;
+  padding: 12px 14px 10px;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  margin-bottom: 12px;
+}
+
+.summary-card h2 {
+  margin: 0 0 8px;
+  font-size: 1rem;
+}
+
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.summary-item {
+  background: rgba(15, 23, 42, 0.9);
+  border-radius: 12px;
+  padding: 6px 8px;
+  border: 1px solid rgba(30, 64, 175, 0.4);
+}
+
+.summary-label {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+.summary-value {
+  display: block;
+  font-size: 0.9rem;
+  margin-top: 4px;
+}
+
+/* MENU SECTION */
+
+.menu-section {
+  margin-top: 10px;
+}
+
+.menu-section h2 {
+  font-size: 1rem;
+  margin: 0 0 8px;
+}
+
+/* DAYS LIST */
+
+.days-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* DAY CARD */
+
+.day-card {
+  background: var(--card-bg);
+  border-radius: 18px;
+  border: 1px solid var(--card-border);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.day-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.day-title {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.day-chip {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.65rem;
+  border: 1px solid rgba(148, 163, 184, 0.4);
+  background: var(--chip-bg);
+  color: var(--text-muted);
+}
+
+/* MEAL LINES */
+
+.meals {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.8rem;
+}
+
+.meal-line {
+  display: flex;
+  gap: 4px;
+}
+
+.meal-label {
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.meal-value {
+  flex: 1;
+}
+
+/* DAY OFF */
+
+.day-off {
+  margin-top: 6px;
+  padding: 6px 8px;
+  border-radius: 12px;
+  border: 1px dashed rgba(248, 113, 113, 0.6);
+  background: rgba(127, 29, 29, 0.1);
+  font-size: 0.8rem;
+  color: #fecaca;
+}
+
+/* FOOTER */
+
+.app-footer {
+  padding: 8px 16px 14px;
+  text-align: center;
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+/* RESPONSIVE */
+
+@media (min-width: 768px) {
+  .summary-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .days-list {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .day-card {
+    min-height: 140px;
+  }
+}
