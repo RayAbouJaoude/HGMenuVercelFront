@@ -35,7 +35,6 @@ body {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  overflow-y: scroll;
 }
 
 /* HEADER + NAV */
@@ -102,9 +101,7 @@ body {
 
 /* STATUS */
 
-
-
-.status, .status-bar {
+.status {
   background: rgba(255, 255, 255, 0.7);
   border-radius: 999px;
   padding: 8px 14px;
@@ -230,9 +227,9 @@ body {
   color: var(--text-main);
   text-align: left;
   cursor: pointer;
-  white-space: nowrap;
+  white-space: normal;
+  line-height: 1.2;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .meal-select-btn:disabled {
@@ -576,9 +573,4 @@ body {
   border-radius: 14px;
   transform: rotate(-12deg);
   margin-top: 24px;
-}
-
-
-.status-bar {
-  composes: status;
 }

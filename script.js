@@ -9,6 +9,10 @@ let appState = null;
 let controlsWired = false;
 let currentViewProfile = "REG";
 
+// Debounced menu sync state
+let menuSyncTimeoutId = null;
+let menuSyncInProgress = false;
+
 // Global plate picker state
 let platePickerState = null;
 
@@ -40,6 +44,55 @@ async function apiPost(action, body) {
 
   if (!json.ok) throw new Error(json.error || "Unknown error from backend");
   return json.data;
+}
+
+// Debounced sync of menu to backend (save + eligible map)
+function scheduleMenuSync() {
+  if (!appState) return;
+
+  if (menuSyncTimeoutId) {
+    clearTimeout(menuSyncTimeoutId);
+  }
+
+  menuSyncTimeoutId = setTimeout(async () => {
+    menuSyncTimeoutId = null;
+    try {
+      menuSyncInProgress = true;
+      await saveMenu();
+      await loadEligibleMap();
+      // UI is already updated optimistically by callers.
+    } catch (err) {
+      console.error(err);
+      setStatus("Error syncing menu: " + (err.message || err));
+    } finally {
+      menuSyncInProgress = false;
+    }
+  }, 300);
+}
+
+async function flushMenuSync() {
+  if (!appState) return;
+
+  if (menuSyncTimeoutId) {
+    clearTimeout(menuSyncTimeoutId);
+    menuSyncTimeoutId = null;
+  }
+
+  if (menuSyncInProgress) {
+    // Let in-flight sync finish naturally.
+    return;
+  }
+
+  try {
+    menuSyncInProgress = true;
+    await saveMenu();
+    await loadEligibleMap();
+  } catch (err) {
+    console.error(err);
+    setStatus("Error syncing menu: " + (err.message || err));
+  } finally {
+    menuSyncInProgress = false;
+  }
 }
 
 // === UI HELPERS ===
@@ -682,12 +735,11 @@ async function handleSlotSelectChange(profile, dayIndex, slot, newName) {
       });
     }
 
-    await saveMenu();
-    await loadEligibleMap();
-
+    // Optimistic UI update, backend sync is debounced
     renderMenu();
     updateControlsUi();
     setStatus("Slot updated.");
+    scheduleMenuSync();
   } catch (err) {
     console.error(err);
     setStatus("Error updating slot: " + (err.message || err));
@@ -699,19 +751,24 @@ async function handleDayOffToggle(dayIndex, isOff) {
     if (!appState || !Array.isArray(appState.menu)) return;
 
     const di = Number(dayIndex) || 1;
+    const off = !!isOff;
 
     appState.menu.forEach((r) => {
       if (Number(r.dayIndex) === di) {
-        r.isOff = !!isOff;
+        r.isOff = off;
+        if (off) {
+          // When marking a day off, clear its slots so the view updates immediately
+          r.regularPlateName = "";
+          r.hipPlateName = "";
+        }
       }
     });
 
-    await saveMenu();
-    await loadEligibleMap();
-
+    // Optimistic UI update, then debounced backend sync
     renderMenu();
     updateControlsUi();
-    setStatus(isOff ? "Day marked as off." : "Day re-enabled.");
+    setStatus(off ? "Day marked as off." : "Day re-enabled.");
+    scheduleMenuSync();
   } catch (err) {
     console.error(err);
     setStatus("Error updating day-off state: " + (err.message || err));
