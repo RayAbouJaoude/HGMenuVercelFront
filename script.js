@@ -1,5 +1,5 @@
 // script.js
-// Weekly menu page
+// Weekly menu page: summary, generation, apply/undo, export, and light day editing.
 
 // Global app state (mirrors what backend returns from action=state)
 let appState = null;
@@ -40,6 +40,46 @@ function groupMenuByDay(menu) {
   return byDay;
 }
 
+// Slot → meal key used for filtering plate options
+function getSlotMealKey(slot) {
+  const s = (slot || "").toString().toLowerCase();
+  if (s.includes("breakfast")) return "breakfast";
+  if (s.startsWith("lunch")) return "lunch";
+  if (s.includes("dinner")) return "dinner";
+  if (s.includes("snack1")) return "snack1";
+  if (s.includes("snack2")) return "snack2";
+  return "";
+}
+
+// Get plate options for this profile + slot, based on Bank data from state
+function getPlatesForSlot(profile, slot) {
+  if (!appState || !Array.isArray(appState.plates)) return [];
+  const key = getSlotMealKey(slot);
+  const plates = appState.plates || [];
+  if (!key) {
+    return plates
+      .filter((p) => p && p.active !== false && p.name)
+      .slice()
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  return plates
+    .filter((p) => {
+      if (!p || p.active === false || !p.name) return false;
+      const mealRaw =
+        profile === "HIP" ? p.hipMeal || "" : p.mealRegular || "";
+      const m = mealRaw.toString().toLowerCase();
+      if (!m) return false;
+      if (key === "lunch") return m.includes("lunch");
+      if (key === "snack1") return m.includes("snack1") || m.includes("snack 1");
+      if (key === "snack2") return m.includes("snack2") || m.includes("snack 2");
+      return m.includes(key);
+    })
+    .slice()
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+// Build one day card (view-only, plus Edit button)
 function buildDayCard(dayNumber, rows, profile) {
   const card = document.createElement("article");
   card.className = "day-card";
@@ -47,15 +87,35 @@ function buildDayCard(dayNumber, rows, profile) {
   const header = document.createElement("div");
   header.className = "day-header";
 
+  const left = document.createElement("div");
+  left.className = "day-header-left";
+
   const title = document.createElement("div");
   title.className = "day-title";
   title.textContent = `Day ${dayNumber}`;
-  header.appendChild(title);
+  left.appendChild(title);
 
   const chip = document.createElement("div");
   chip.className = "day-chip";
   chip.textContent = `${rows.length} slots`;
-  header.appendChild(chip);
+  left.appendChild(chip);
+
+  const right = document.createElement("div");
+  right.className = "day-header-right";
+
+  const editBtn = document.createElement("button");
+  editBtn.type = "button";
+  editBtn.className = "btn btn-secondary btn-sm day-edit-btn";
+  editBtn.textContent = "Edit";
+  editBtn.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    openDayEditor(dayNumber, rows);
+  });
+
+  right.appendChild(editBtn);
+
+  header.appendChild(left);
+  header.appendChild(right);
 
   card.appendChild(header);
 
@@ -74,9 +134,7 @@ function buildDayCard(dayNumber, rows, profile) {
   rows.forEach((r) => {
     const slot = r.slot;
     const name =
-      profile === "HIP"
-        ? (r.hipPlateName || "")
-        : (r.regularPlateName || "");
+      profile === "HIP" ? r.hipPlateName || "" : r.regularPlateName || "";
     if (!slot || !name) return;
     bySlot[slot] = name;
   });
@@ -131,6 +189,7 @@ function buildDayCard(dayNumber, rows, profile) {
   return card;
 }
 
+// Render all cards for current profile
 function renderMenu() {
   const menuSection = document.getElementById("menu");
   const container = document.getElementById("menu-days");
@@ -169,6 +228,187 @@ function renderMenu() {
   });
 
   menuSection.hidden = false;
+}
+
+// === DAY EDITOR OVERLAY ===
+
+function openDayEditor(dayNumber, rows) {
+  if (!rows || !rows.length) return;
+
+  const overlay = document.createElement("div");
+  overlay.className = "menu-editor-overlay";
+
+  const panel = document.createElement("div");
+  panel.className = "menu-editor-panel";
+  overlay.appendChild(panel);
+
+  // Close on backdrop click
+  overlay.addEventListener("click", (e) => {
+    if (e.target === overlay) {
+      document.body.removeChild(overlay);
+    }
+  });
+
+  const header = document.createElement("div");
+  header.className = "menu-editor-header";
+
+  const title = document.createElement("h2");
+  title.className = "menu-editor-title";
+  title.textContent = `Edit Day ${dayNumber} (${
+    currentViewProfile === "HIP" ? "High protein" : "Regular"
+  })`;
+  header.appendChild(title);
+
+  const subtitle = document.createElement("p");
+  subtitle.className = "menu-editor-subtitle";
+  subtitle.textContent =
+    "Changes are saved locally. Use Apply menu to update the Sheet.";
+  header.appendChild(subtitle);
+
+  panel.appendChild(header);
+
+  // Local copy, so Cancel can discard changes
+  const localRows = rows.map((r) => ({
+    dayIndex: r.dayIndex,
+    slot: r.slot,
+    isOff: !!r.isOff,
+    regularPlateName: r.regularPlateName || "",
+    hipPlateName: r.hipPlateName || "",
+  }));
+  let localIsOff = localRows.some((r) => r.isOff);
+
+  const dayOffContainer = document.createElement("div");
+  dayOffContainer.className = "menu-editor-dayoff";
+  const dayOffLabel = document.createElement("label");
+  dayOffLabel.className = "field-label-inline";
+  const dayOffCheckbox = document.createElement("input");
+  dayOffCheckbox.type = "checkbox";
+  dayOffCheckbox.checked = localIsOff;
+  const dayOffSpan = document.createElement("span");
+  dayOffSpan.textContent = "Day off — no meals planned.";
+  dayOffLabel.appendChild(dayOffCheckbox);
+  dayOffLabel.appendChild(dayOffSpan);
+  dayOffContainer.appendChild(dayOffLabel);
+  panel.appendChild(dayOffContainer);
+
+  const body = document.createElement("div");
+  body.className = "menu-editor-body";
+
+  function applyDisabledState() {
+    const disabled = localIsOff;
+    body.querySelectorAll("select").forEach((sel) => {
+      sel.disabled = disabled;
+    });
+  }
+
+  localRows.forEach((lr, idx) => {
+    const rowEl = document.createElement("div");
+    rowEl.className = "menu-editor-row";
+
+    const slotLabel = document.createElement("div");
+    slotLabel.className = "menu-editor-slot";
+    slotLabel.textContent = lr.slot;
+    rowEl.appendChild(slotLabel);
+
+    const selectWrap = document.createElement("div");
+    selectWrap.className = "menu-editor-selectwrap";
+
+    const select = document.createElement("select");
+    select.className = "field-input menu-editor-select";
+
+    const emptyOpt = document.createElement("option");
+    emptyOpt.value = "";
+    emptyOpt.textContent = "— No plate —";
+    select.appendChild(emptyOpt);
+
+    const options = getPlatesForSlot(currentViewProfile, lr.slot);
+    options.forEach((p) => {
+      const opt = document.createElement("option");
+      opt.value = p.name;
+      opt.textContent = p.name;
+      select.appendChild(opt);
+    });
+
+    const currentName =
+      currentViewProfile === "HIP" ? lr.hipPlateName : lr.regularPlateName;
+    select.value = currentName || "";
+    select.dataset.index = String(idx);
+
+    select.addEventListener("change", (e) => {
+      const index = Number(e.target.dataset.index);
+      const name = e.target.value || "";
+      const rowRef = localRows[index];
+      if (!rowRef) return;
+      if (currentViewProfile === "HIP") {
+        rowRef.hipPlateName = name;
+      } else {
+        rowRef.regularPlateName = name;
+      }
+    });
+
+    selectWrap.appendChild(select);
+    rowEl.appendChild(selectWrap);
+    body.appendChild(rowEl);
+  });
+
+  panel.appendChild(body);
+
+  dayOffCheckbox.addEventListener("change", () => {
+    localIsOff = !!dayOffCheckbox.checked;
+    localRows.forEach((r) => {
+      r.isOff = localIsOff;
+    });
+    applyDisabledState();
+  });
+
+  applyDisabledState();
+
+  const footer = document.createElement("div");
+  footer.className = "menu-editor-footer";
+
+  const cancelBtn = document.createElement("button");
+  cancelBtn.type = "button";
+  cancelBtn.className = "btn btn-secondary btn-sm";
+  cancelBtn.textContent = "Cancel";
+  cancelBtn.addEventListener("click", () => {
+    document.body.removeChild(overlay);
+  });
+
+  const saveBtn = document.createElement("button");
+  saveBtn.type = "button";
+  saveBtn.className = "btn btn-primary btn-sm";
+  saveBtn.textContent = "Save";
+  saveBtn.addEventListener("click", () => {
+    if (!appState || !Array.isArray(appState.menu)) {
+      document.body.removeChild(overlay);
+      return;
+    }
+
+    // Commit local changes back into appState.menu
+    appState.menu.forEach((mrow) => {
+      if (Number(mrow.dayIndex) !== dayNumber) return;
+      const lr = localRows.find((r) => r.slot === mrow.slot);
+      if (!lr) return;
+      mrow.isOff = lr.isOff;
+      mrow.regularPlateName = lr.regularPlateName || "";
+      mrow.hipPlateName = lr.hipPlateName || "";
+    });
+
+    renderMenu();
+    updateControlsUi();
+    setStatus(
+      `Day ${dayNumber} updated for ${
+        currentViewProfile === "HIP" ? "High protein" : "Regular"
+      } (not yet applied).`
+    );
+    document.body.removeChild(overlay);
+  });
+
+  footer.appendChild(cancelBtn);
+  footer.appendChild(saveBtn);
+  panel.appendChild(footer);
+
+  document.body.appendChild(overlay);
 }
 
 // === CONTROLS (buttons) ===
@@ -215,8 +455,10 @@ function wireControls() {
   if (clearBtn) clearBtn.addEventListener("click", handleClear);
   if (exportRegBtn) exportRegBtn.addEventListener("click", handleExportReg);
   if (exportHipBtn) exportHipBtn.addEventListener("click", handleExportHip);
-  if (viewRegBtn) viewRegBtn.addEventListener("click", () => setViewProfile("REG"));
-  if (viewHipBtn) viewHipBtn.addEventListener("click", () => setViewProfile("HIP"));
+  if (viewRegBtn)
+    viewRegBtn.addEventListener("click", () => setViewProfile("REG"));
+  if (viewHipBtn)
+    viewHipBtn.addEventListener("click", () => setViewProfile("HIP"));
 }
 
 function setViewProfile(profile) {
@@ -299,8 +541,8 @@ async function handleClear() {
     }
 
     setStatus("Clearing menu...");
-    await apiPost("clearMenu", {});
-    await loadState();
+    await apiPost("clearMenu", {}); // calls action=clearMenu
+    await loadState(); // refresh state (menu empty, undo gone)
     setStatus("Menu cleared.");
   } catch (err) {
     console.error(err);
@@ -319,6 +561,7 @@ async function handleUndo() {
     setStatus(
       `Undo complete. Restored ${info.restoredCount} plates. Current week: ${info.currentWeek}.`
     );
+    // Backend removed undo state; reload so UI reflects it
     await loadState();
   } catch (err) {
     console.error(err);
@@ -326,7 +569,7 @@ async function handleUndo() {
   }
 }
 
-// === EXPORT HANDLERS ===
+// === EXPORT HANDLERS (use original layout) ===
 
 async function handleExportReg() {
   try {
@@ -337,6 +580,7 @@ async function handleExportReg() {
     setStatus("Exporting Regular JPG...");
     const data = await apiPost("exportMenuJpgData", {
       menu: appState.menu,
+      // leave title + subtitle empty → server uses defaults (MENU 84 etc.)
       title: "",
       subtitle: "",
       program: "REG",
@@ -359,7 +603,7 @@ async function handleExportHip() {
     const data = await apiPost("exportMenuJpgData", {
       menu: appState.menu,
       title: "",
-      subtitle: "",
+      subtitle: "", // server will default to "High in protein" for HIP
       program: "HIP",
     });
     renderAndDownloadJpgFromExportData(data);
@@ -370,7 +614,7 @@ async function handleExportHip() {
   }
 }
 
-// === ORIGINAL EXPORT RENDERER (unchanged) ===
+// === ORIGINAL EXPORT RENDERER (unaltered) ===
 
 function renderAndDownloadJpgFromExportData(data) {
   const container = document.getElementById("exportCanvasContainer");
@@ -626,8 +870,11 @@ function renderAndDownloadJpgFromExportData(data) {
 
           // Base title from data
           const baseTitle = data.title || "Menu";
+
+          // If HIP, append " - HIP" to the title for the file name
           const fileTitle =
             data.program === "HIP" ? baseTitle + " - HIP" : baseTitle;
+
           const fileName = fileTitle + ".jpg";
 
           a.href = url;

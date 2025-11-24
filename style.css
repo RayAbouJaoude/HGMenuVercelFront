@@ -191,6 +191,18 @@ body {
   align-items: center;
 }
 
+.day-header-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.day-header-right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .day-title {
   font-size: 0.9rem;
   font-weight: 600;
@@ -377,6 +389,11 @@ body {
   background: var(--accent-soft);
   color: var(--accent);
   border-color: rgba(34, 197, 94, 0.9);
+}
+
+.day-edit-btn {
+  font-size: 0.7rem;
+  padding-inline: 8px;
 }
 
 /* BANK PAGE */
@@ -698,7 +715,7 @@ body {
   }
 }
 
-/* PLATE EDITOR OVERLAY */
+/* PLATE EDITOR OVERLAY (for bank, future) */
 
 .bank-editor-overlay {
   position: fixed;
@@ -761,6 +778,96 @@ body {
 }
 
 .bank-editor-footer {
+  margin-top: 10px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+/* MENU EDITOR (day-level) */
+
+.menu-editor-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 10px;
+  z-index: 50;
+}
+
+@media (min-width: 640px) {
+  .menu-editor-overlay {
+    align-items: center;
+  }
+}
+
+.menu-editor-panel {
+  width: 100%;
+  max-width: 460px;
+  background: var(--card-bg);
+  border-radius: 24px 24px 0 0;
+  padding: 14px 14px 10px;
+  box-shadow: 0 20px 40px rgba(15, 23, 42, 0.35);
+}
+
+@media (min-width: 640px) {
+  .menu-editor-panel {
+    border-radius: 24px;
+  }
+}
+
+.menu-editor-header {
+  margin-bottom: 8px;
+}
+
+.menu-editor-title {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.menu-editor-subtitle {
+  margin: 4px 0 0;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.menu-editor-dayoff {
+  margin: 0 0 6px;
+}
+
+.menu-editor-body {
+  max-height: 320px;
+  overflow-y: auto;
+  padding-right: 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.menu-editor-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.menu-editor-slot {
+  font-size: 0.8rem;
+  font-weight: 500;
+  min-width: 72px;
+}
+
+.menu-editor-selectwrap {
+  flex: 1;
+}
+
+.menu-editor-select {
+  width: 100%;
+}
+
+.menu-editor-footer {
   margin-top: 10px;
   display: flex;
   justify-content: flex-end;

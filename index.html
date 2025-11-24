@@ -85,18 +85,16 @@
 
       <section id="menu" class="menu-section" hidden>
         <h2 id="menu-heading">This week’s menu (Regular)</h2>
-        <div id="menu-days" class="days-list">
-        </div>
+        <p class="menu-hint">
+          Tap <strong>Edit</strong> on any day to tweak plates for that profile. Changes are local until you apply.
+        </p>
+        <div id="menu-days" class="days-list"></div>
       </section>
     </main>
 
     <!-- html2canvas for JPG export (same version as old project) -->
     <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
-
-    <!-- Shared backend client -->
     <script src="./api.js"></script>
-
-    <!-- Page-specific logic -->
     <script src="./script.js"></script>
 
     <!-- Hidden canvas container (same as old project) -->
