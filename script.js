@@ -580,6 +580,361 @@ function setViewProfile(profile) {
   }
 }
 
+
+
+// === LOCAL ELIGIBLE MAP LOGIC (ported from backend) ===
+
+function getMealKeyFromSlot_(slot) {
+  const s = (slot || '').toString().toLowerCase();
+  if (s.includes('breakfast')) return 'breakfast';
+  if (s.startsWith('lunch')) return 'lunch';
+  if (s.includes('dinner')) return 'dinner';
+  if (s.includes('snack1')) return 'snack1';
+  if (s.includes('snack2')) return 'snack2';
+  return 'other';
+}
+
+function getMealKeysFromMealStringMulti_(mealStr) {
+  const raw = (mealStr || '').toString().toLowerCase();
+  if (!raw) return [];
+  const keys = new Set();
+
+  raw.split(';').forEach(part => {
+    const s = part.trim();
+    if (!s) return;
+    if (s.includes('breakfast')) keys.add('breakfast');
+    else if (s.includes('lunch')) keys.add('lunch');
+    else if (s.includes('dinner')) keys.add('dinner');
+    else if (s.includes('snack1')) keys.add('snack1');
+    else if (s.includes('snack2')) keys.add('snack2');
+  });
+
+  return Array.from(keys);
+}
+
+function buildHistoryMaps_(plates) {
+  const plateLastSeen = {};
+  const baseLastSeenByMeal = {};
+
+  (plates || []).forEach(p => {
+    const name = p.name;
+    const base = p.base || '';
+    const lastSeenNum = Number(p.lastSeen) || 0;
+
+    plateLastSeen[name] = lastSeenNum;
+
+    const mealKeys = getMealKeysFromMealStringMulti_(p.meal);
+    mealKeys.forEach(mealKey => {
+      if (!baseLastSeenByMeal[mealKey]) baseLastSeenByMeal[mealKey] = {};
+      const mMap = baseLastSeenByMeal[mealKey];
+      if (!mMap[base] || lastSeenNum > mMap[base]) {
+        mMap[base] = lastSeenNum;
+      }
+    });
+  });
+
+  return { plateLastSeen, baseLastSeenByMeal };
+}
+
+function isPlateEligibleByCooldown_(plate, slot, settings, currentWeek, historyMaps) {
+  const mealKey = getMealKeyFromSlot_(slot);
+
+  if (mealKey === 'snack1') return true;
+
+  const mealCfg = settings.perMeal[mealKey] || { cooldownWeeks: 0, rotateByBase: false };
+  const cooldown = Number(mealCfg.cooldownWeeks) || 0;
+  if (cooldown <= 0) return true;
+
+  const { plateLastSeen, baseLastSeenByMeal } = historyMaps;
+
+  let lastSeenKey = 0;
+
+  if (mealCfg.rotateByBase) {
+    const base = plate.base || '';
+    const mMap = baseLastSeenByMeal[mealKey] || {};
+    lastSeenKey = Number(mMap[base]) || 0;
+  } else {
+    lastSeenKey = Number(plateLastSeen[plate.name]) || 0;
+  }
+
+  if (!lastSeenKey) return true;
+  return (currentWeek - lastSeenKey) >= cooldown;
+}
+
+function plateAllowedForSlot_(plate, slot, program, settings) {
+  const mealRaw = (plate.meal || '').toString().toLowerCase();
+  const slotLower = (slot || '').toString().toLowerCase();
+
+  if (slotLower.startsWith('lunch')) {
+    if (!mealRaw.includes('lunch')) return false;
+  } else {
+    if (!mealRaw.includes(slotLower)) return false;
+  }
+
+  const isVeg = !!plate.vegetarian;
+  const isHip = (program === 'HIP');
+
+  const allowMeatInLunchB = isHip
+    ? !!settings.hipAllowMeatInLunchB
+    : !!settings.allowMeatInLunchB;
+
+  if (slotLower === 'lunch a' && isVeg) return false;
+
+  if (slotLower === 'lunch b' && !allowMeatInLunchB) {
+    if (!isVeg) return false;
+  }
+
+  return true;
+}
+
+function buildEligibleListForSlot_(
+  menuFromUi,
+  platesAll,
+  settings,
+  program,
+  dayIndex,
+  slot,
+  currentWeek,
+  historyMaps
+) {
+  const isHip = (program === 'HIP');
+  const avoidSameFamilyConsecutiveDays = isHip
+    ? !!settings.hipAvoidSameFamilyConsecutiveDays
+    : !!settings.regAvoidSameFamilyConsecutiveDays;
+
+  const normalizedMenu = Array.isArray(menuFromUi) ? menuFromUi.map(row => ({
+    dayIndex: Number(row.dayIndex) || 1,
+    dayLabel: row.dayLabel || ('Day ' + (Number(row.dayIndex) || 1)),
+    slot: row.slot,
+    regularPlateName: row.regularPlateName || '',
+    hipPlateName: row.hipPlateName || '',
+    isOff: !!row.isOff
+  })) : [];
+
+  const mealKeyForSlot = getMealKeyFromSlot_(slot);
+
+  const usedBasesByMeal = {
+    breakfast: new Set(), lunch: new Set(),
+    dinner: new Set(), snack1: new Set(), snack2: new Set(), other: new Set()
+  };
+  const usedPlatesByMeal = {
+    breakfast: new Set(), lunch: new Set(),
+    dinner: new Set(), snack1: new Set(), snack2: new Set(), other: new Set()
+  };
+  const usedPlatesGlobal = new Set();
+  const familiesByDay = {};
+  const lunchASelections = [];
+
+  normalizedMenu.forEach(row => {
+    const d = row.dayIndex;
+    const rowSlot = row.slot;
+    if (row.isOff) return;
+
+    if (d === dayIndex && rowSlot === slot) {
+      // don't count this cell as "already used" when computing its own options
+      return;
+    }
+
+    const plateName = isHip ? (row.hipPlateName || '') : (row.regularPlateName || '');
+    if (!plateName) return;
+    const plate = platesAll.find(p => p.name === plateName);
+    if (!plate) return;
+
+    const mKey = getMealKeyFromSlot_(rowSlot);
+    const base = plate.base || '';
+
+    const rawMealCfg = settings.perMeal[mKey] || {};
+    const mealCfg = {
+      cooldownWeeks: Number(rawMealCfg.cooldownWeeks) || 0,
+      rotateByBase: !!rawMealCfg.rotateByBase,
+      uniqueByBaseInWeek: mKey === 'snack1' ? false : !!rawMealCfg.uniqueByBaseInWeek
+    };
+
+    if (mKey !== 'snack1') {
+      if (mealCfg.uniqueByBaseInWeek) {
+        usedBasesByMeal[mKey].add(base);
+      } else {
+        usedPlatesByMeal[mKey].add(plateName);
+      }
+      usedPlatesGlobal.add(plateName);
+    }
+
+    if (avoidSameFamilyConsecutiveDays && mKey !== 'snack1') {
+      const fam = (plate.family || '').toString();
+      if (fam) {
+        if (!familiesByDay[d]) familiesByDay[d] = new Set();
+        familiesByDay[d].add(fam);
+      }
+    }
+
+    if (!isHip && settings.limitProtein2Days && rowSlot === 'Lunch A') {
+      const protein = (plate.protein || '').toString().trim();
+      if (protein) {
+        lunchASelections.push({
+          dayIndex: d,
+          plateName,
+          protein
+        });
+      }
+    }
+  });
+
+  const currentRow = normalizedMenu.find(
+    r => r.dayIndex === dayIndex && r.slot === slot
+  ) || null;
+  const currentName = currentRow
+    ? (isHip ? (currentRow.hipPlateName || '') : (currentRow.regularPlateName || ''))
+    : '';
+
+  const rawMealCfg = settings.perMeal[mealKeyForSlot] || {};
+  const mealCfg = {
+    cooldownWeeks: Number(rawMealCfg.cooldownWeeks) || 0,
+    rotateByBase: !!rawMealCfg.rotateByBase,
+    uniqueByBaseInWeek: mealKeyForSlot === 'snack1' ? false : !!rawMealCfg.uniqueByBaseInWeek
+  };
+
+  const eligible = [];
+
+  platesAll.forEach(plate => {
+    if (!plateAllowedForSlot_(plate, slot, program, settings)) return;
+    if (!isPlateEligibleByCooldown_(plate, slot, settings, currentWeek, historyMaps)) return;
+
+    const name = plate.name;
+    const base = plate.base || '';
+
+    if (mealKeyForSlot !== 'snack1') {
+      if (usedPlatesGlobal.has(name) && name !== currentName) return;
+
+      const usedBaseSet = usedBasesByMeal[mealKeyForSlot];
+      const usedPlateSet = usedPlatesByMeal[mealKeyForSlot];
+
+      if (mealCfg.uniqueByBaseInWeek) {
+        if (usedBaseSet.has(base) && name !== currentName) return;
+      } else {
+        if (usedPlateSet.has(name) && name !== currentName) return;
+      }
+    }
+
+    if (avoidSameFamilyConsecutiveDays && mealKeyForSlot !== 'snack1') {
+      const fam = (plate.family || '').toString();
+      if (fam) {
+        const prevDay = dayIndex - 1;
+        const prevSet = familiesByDay[prevDay];
+        if (prevDay >= 1 && prevSet && prevSet.has(fam) && name !== currentName) {
+          return;
+        }
+      }
+    }
+
+    if (!isHip && settings.limitProtein2Days && slot === 'Lunch A') {
+      const proteinP = (plate.protein || '').toString().trim();
+      if (proteinP) {
+        for (let i = 0; i < lunchASelections.length; i++) {
+          const sel = lunchASelections[i];
+          const diff = Math.abs(dayIndex - sel.dayIndex);
+          if (diff === 0) continue;
+          if (!sel.protein) continue;
+
+          if (diff % 2 === 1) {
+            if (proteinP === sel.protein) return;
+          } else {
+            if (proteinP !== sel.protein) return;
+          }
+        }
+      }
+    }
+
+    eligible.push(plate);
+  });
+
+  eligible.sort((a, b) => {
+    const na = (a.name || '').toString();
+    const nb = (b.name || '').toString();
+    return na.localeCompare(nb);
+  });
+
+  return eligible.map(p => ({
+    name: p.name,
+    base: p.base || '',
+    family: p.family || '',
+    protein: p.protein || '',
+    vegetarian: !!p.vegetarian
+  }));
+}
+
+
+function getProgramPlatesLocal(program, allPlates) {
+  const isHip = (program === "HIP");
+  const result = [];
+  (allPlates || []).forEach((r) => {
+    if (!r || !r.active) return;
+    const meal = isHip ? (r.hipMeal || "") : (r.mealRegular || "");
+    if (!meal) return;
+    const clone = Object.assign({}, r);
+    clone.meal = meal;
+    result.push(clone);
+  });
+  return result;
+}
+
+
+
+function computeEligibleMapLocal(appState) {
+  if (!appState || !appState.settings) return null;
+
+  const settings = appState.settings;
+  const days = Number(settings.days) || 6;
+  const slots = (settings.slots && settings.slots.length)
+    ? settings.slots
+    : DEFAULT_SLOTS;
+
+  const plates = appState.plates || [];
+  const platesREG = getProgramPlatesLocal("REG", plates);
+  const platesHIP = getProgramPlatesLocal("HIP", plates);
+
+  if (!platesREG.length && !platesHIP.length) {
+    return { REG: {}, HIP: {} };
+  }
+
+  const currentWeek = Number(appState.currentWeek) || 0;
+  const historyMapsREG = platesREG.length ? buildHistoryMaps_(platesREG) : null;
+  const historyMapsHIP = platesHIP.length ? buildHistoryMaps_(platesHIP) : null;
+
+  const eligibleMap = { REG: {}, HIP: {} };
+
+  ["REG", "HIP"].forEach((program) => {
+    const platesAll = program === "REG" ? platesREG : platesHIP;
+    if (!platesAll.length) {
+      eligibleMap[program] = {};
+      return;
+    }
+    const historyMaps = program === "REG" ? historyMapsREG : historyMapsHIP;
+
+    for (let dayIndex = 1; dayIndex <= days; dayIndex++) {
+      const dayKey = String(dayIndex);
+      eligibleMap[program][dayKey] = {};
+      for (let i = 0; i < slots.length; i++) {
+        const slot = slots[i];
+        const list = buildEligibleListForSlot_(
+          appState.menu || [],
+          platesAll,
+          settings,
+          program,
+          dayIndex,
+          slot,
+          currentWeek,
+          historyMaps
+        );
+        eligibleMap[program][dayKey][slot] = list;
+      }
+    }
+  });
+
+  return eligibleMap;
+}
+
+
+
 // === LOAD / SAVE STATE + ELIGIBLE MAP ===
 
 async function saveMenu() {
@@ -598,9 +953,10 @@ async function loadEligibleMap() {
     return;
   }
 
-  const data = await apiPost("eligiblemap", { menu });
-  appState.eligibleMap = data;
+  // Compute eligible map locally in the browser (no backend call).
+  appState.eligibleMap = computeEligibleMapLocal(appState);
 }
+
 
 async function loadState() {
   setStatus("Loading state from Google Sheets...");
