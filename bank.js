@@ -242,6 +242,13 @@ async function handleToggleActiveClick(event) {
 
   if (!name) return;
 
+  const actionLabel = current ? "deactivate" : "activate";
+  const ok = confirm(`Are you sure you want to ${actionLabel} "${name}"?`);
+  if (!ok) {
+    setStatus("No changes made.");
+    return;
+  }
+
   try {
     setStatus((current ? "Deactivating" : "Activating") + ` "${name}"...`);
     btn.disabled = true;

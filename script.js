@@ -1,7 +1,3 @@
-// === CONFIG: your Apps Script backend URL ===
-const APPS_SCRIPT_BASE =
-  "https://script.google.com/macros/s/AKfycbwFydMflgAKhz01uHKQxMj1IW5f9CDxAWY4mT1xD6QBXI0cUrOTn_TJ1W46lEA_Xvs/exec";
-
 const DEFAULT_SLOTS = ["Breakfast", "Lunch A", "Lunch B", "Dinner", "Snack1", "Snack2"];
 
 // Global app state
@@ -16,34 +12,28 @@ let menuSyncInProgress = false;
 // Global plate picker state
 let platePickerState = null;
 
-// === SIMPLE API HELPERS ===
+function withButtonBusy(buttonId, busyLabel, fn) {
+  return (async () => {
+    const btn = document.getElementById(buttonId);
+    let originalText = null;
+    let originalDisabled = null;
 
-async function apiGet(action) {
-  const url = `${APPS_SCRIPT_BASE}?action=${encodeURIComponent(action)}`;
-  const res = await fetch(url);
-  const json = await res.json();
-  if (!json.ok) throw new Error(json.error || "Unknown error from backend");
-  return json.data;
-}
+    if (btn) {
+      originalText = btn.textContent;
+      originalDisabled = btn.disabled;
+      btn.disabled = true;
+      if (busyLabel) btn.textContent = busyLabel;
+    }
 
-async function apiPost(action, body) {
-  const url = `${APPS_SCRIPT_BASE}?action=${encodeURIComponent(action)}`;
-
-  const res = await fetch(url, {
-    method: "POST",
-    body: JSON.stringify(body || {}),
-  });
-
-  const text = await res.text();
-  let json;
-  try {
-    json = JSON.parse(text);
-  } catch (e) {
-    throw new Error("Invalid JSON from backend: " + text.slice(0, 200));
-  }
-
-  if (!json.ok) throw new Error(json.error || "Unknown error from backend");
-  return json.data;
+    try {
+      return await fn();
+    } finally {
+      if (btn) {
+        btn.disabled = originalDisabled ?? false;
+        if (originalText != null) btn.textContent = originalText;
+      }
+    }
+  })();
 }
 
 // Debounced sync of menu to backend (save + eligible map)
@@ -1036,80 +1026,104 @@ async function loadState() {
 // === BUTTON HANDLERS ===
 
 async function handleGenerate() {
-  try {
-    setStatus("Generating menu (backend rules)...");
-    const currentMenu = (appState && appState.menu) || [];
-    let newMenu = await apiPost("generatemenu", { menu: currentMenu });
+  await withButtonBusy("btn-generate", "Generating...", async () => {
+    try {
+      setStatus("Generating menu (backend rules)...");
+      const currentMenu = (appState && appState.menu) || [];
+      let newMenu = await apiPost("generatemenu", { menu: currentMenu });
 
-    // After backend generation, auto-fill blank Snack1 slots (REG/HIP) using local eligibility rules.
-    newMenu = autoFillSnack1Blanks(newMenu);
+      // After backend generation, auto-fill blank Snack1 slots (REG/HIP) using local eligibility rules.
+      newMenu = autoFillSnack1Blanks(newMenu);
 
-    if (!appState) appState = {};
-    appState.menu = newMenu;
+      if (!appState) appState = {};
+      appState.menu = newMenu;
 
-    await saveMenu();
+      await saveMenu();
 
-    renderMenu();
-    updateControlsUi();
-    setStatus("Menu generated.");
-  } catch (err) {
-    console.error(err);
-    setStatus("Error generating menu: " + (err.message || err));
-  }
+      renderMenu();
+      updateControlsUi();
+      setStatus("Menu generated.");
+    } catch (err) {
+      console.error(err);
+      setStatus("Error generating menu: " + (err.message || err));
+    }
+  });
 }
 
-
 async function handleApply() {
-  try {
-    if (!appState || !Array.isArray(appState.menu) || !appState.menu.length) {
-      setStatus("No menu to apply.");
-      return;
+  await withButtonBusy("btn-apply", "Applying...", async () => {
+    try {
+      if (!appState || !Array.isArray(appState.menu) || !appState.menu.length) {
+        setStatus("No menu to apply.");
+        return;
+      }
+      // confirmation added in section 4 below
+      if (!confirm('Apply this menu and update plate history in the Sheet? You can undo once.')) {
+        setStatus("Apply cancelled.");
+        return;
+      }
+
+      setStatus("Applying menu (updating history in Sheet)...");
+      const info = await apiPost("applymenu", { menu: appState.menu });
+      setStatus(
+        `Menu applied. Week ${info.currentWeek}, updated ${info.updatedCount} plates.`
+      );
+      await loadState();
+    } catch (err) {
+      console.error(err);
+      setStatus("Error applying menu: " + (err.message || err));
     }
-    setStatus("Applying menu (updating history in Sheet)...");
-    const info = await apiPost("applymenu", { menu: appState.menu });
-    setStatus(
-      `Menu applied. Week ${info.currentWeek}, updated ${info.updatedCount} plates.`
-    );
-    await loadState();
-  } catch (err) {
-    console.error(err);
-    setStatus("Error applying menu: " + (err.message || err));
-  }
+  });
 }
 
 async function handleClear() {
-  try {
-    if (!appState || !Array.isArray(appState.menu) || !appState.menu.length) {
-      setStatus("No menu to clear.");
-      return;
-    }
+  await withButtonBusy("btn-clear", "Clearing...", async () => {
+    try {
+      if (!appState || !Array.isArray(appState.menu) || !appState.menu.length) {
+        setStatus("No menu to clear.");
+        return;
+      }
 
-    setStatus("Clearing menu...");
-    await apiPost("clearmenu", {});
-    await loadState();
-    setStatus("Menu cleared.");
-  } catch (err) {
-    console.error(err);
-    setStatus("Error clearing menu: " + (err.message || err));
-  }
+      if (!confirm("Clear this week’s menu? This will not affect history or the plate bank.")) {
+        setStatus("Clear cancelled.");
+        return;
+      }
+
+      setStatus("Clearing menu...");
+      await apiPost("clearmenu", {});
+      await loadState();
+      setStatus("Menu cleared.");
+    } catch (err) {
+      console.error(err);
+      setStatus("Error clearing menu: " + (err.message || err));
+    }
+  });
 }
 
 async function handleUndo() {
-  try {
-    if (!appState || !appState.hasUndo) {
-      setStatus("Nothing to undo.");
-      return;
+  await withButtonBusy("btn-undo", "Undoing...", async () => {
+    try {
+      if (!appState || !appState.hasUndo) {
+        setStatus("Nothing to undo.");
+        return;
+      }
+
+      if (!confirm("Undo the last Apply and restore previous plate history?")) {
+        setStatus("Undo cancelled.");
+        return;
+      }
+
+      setStatus("Undoing last apply...");
+      const info = await apiPost("undomenu", {});
+      setStatus(
+        `Undo complete. Restored ${info.restoredCount} plates. Current week: ${info.currentWeek}.`
+      );
+      await loadState();
+    } catch (err) {
+      console.error(err);
+      setStatus("Error undoing: " + (err.message || err));
     }
-    setStatus("Undoing last apply...");
-    const info = await apiPost("undomenu", {});
-    setStatus(
-      `Undo complete. Restored ${info.restoredCount} plates. Current week: ${info.currentWeek}.`
-    );
-    await loadState();
-  } catch (err) {
-    console.error(err);
-    setStatus("Error undoing: " + (err.message || err));
-  }
+  });
 }
 
 async function handleSlotSelectChange(profile, dayIndex, slot, newName) {
@@ -1199,45 +1213,49 @@ async function handleDayOffToggle(dayIndex, isOff) {
 // === EXPORT HANDLERS ===
 
 async function handleExportReg() {
-  try {
-    if (!appState || !Array.isArray(appState.menu) || !appState.menu.length) {
-      setStatus("No menu to export.");
-      return;
+  await withButtonBusy("btn-export-reg", "Exporting...", async () => {
+    try {
+      if (!appState || !Array.isArray(appState.menu) || !appState.menu.length) {
+        setStatus("No menu to export.");
+        return;
+      }
+      setStatus("Exporting Regular JPG...");
+      const data = await apiPost("exportmenujpgdata", {
+        menu: appState.menu,
+        title: "",
+        subtitle: "",
+        program: "REG",
+      });
+      renderAndDownloadJpgFromExportData(data);
+      setStatus("Regular JPG ready for download.");
+    } catch (err) {
+      console.error(err);
+      setStatus("Error exporting Regular JPG: " + (err.message || err));
     }
-    setStatus("Exporting Regular JPG...");
-    const data = await apiPost("exportmenujpgdata", {
-      menu: appState.menu,
-      title: "",
-      subtitle: "",
-      program: "REG",
-    });
-    renderAndDownloadJpgFromExportData(data);
-    setStatus("Regular JPG ready for download.");
-  } catch (err) {
-    console.error(err);
-    setStatus("Error exporting Regular JPG: " + (err.message || err));
-  }
+  });
 }
 
 async function handleExportHip() {
-  try {
-    if (!appState || !Array.isArray(appState.menu) || !appState.menu.length) {
-      setStatus("No menu to export.");
-      return;
+  await withButtonBusy("btn-export-reg", "Exporting...", async () => {
+    try {
+      if (!appState || !Array.isArray(appState.menu) || !appState.menu.length) {
+        setStatus("No menu to export.");
+        return;
+      }
+      setStatus("Exporting HIP JPG...");
+      const data = await apiPost("exportmenujpgdata", {
+        menu: appState.menu,
+        title: "",
+        subtitle: "",
+        program: "HIP",
+      });
+      renderAndDownloadJpgFromExportData(data);
+      setStatus("HIP JPG ready for download.");
+    } catch (err) {
+      console.error(err);
+      setStatus("Error exporting HIP JPG: " + (err.message || err));
     }
-    setStatus("Exporting HIP JPG...");
-    const data = await apiPost("exportmenujpgdata", {
-      menu: appState.menu,
-      title: "",
-      subtitle: "",
-      program: "HIP",
-    });
-    renderAndDownloadJpgFromExportData(data);
-    setStatus("HIP JPG ready for download.");
-  } catch (err) {
-    console.error(err);
-    setStatus("Error exporting HIP JPG: " + (err.message || err));
-  }
+  });
 }
 
 // === EXPORT RENDERER (unchanged layout) ===
