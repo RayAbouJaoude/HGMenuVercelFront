@@ -20,8 +20,12 @@ async function apiPost(action, body) {
 
   const res = await fetch(url, {
     method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
     body: JSON.stringify(body || {}),
   });
+
 
   const text = await res.text();
   let json;

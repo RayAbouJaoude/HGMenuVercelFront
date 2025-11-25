@@ -3,7 +3,6 @@ const DEFAULT_SLOTS = ["Breakfast", "Lunch A", "Lunch B", "Dinner", "Snack1", "S
 // Global app state
 let appState = null;
 let controlsWired = false;
-let currentViewProfile = "REG";
 
 // Debounced menu sync state
 let menuSyncTimeoutId = null;
@@ -614,8 +613,6 @@ function wireControls() {
   const clearBtn = document.getElementById("btn-clear");
   const exportRegBtn = document.getElementById("btn-export-reg");
   const exportHipBtn = document.getElementById("btn-export-hip");
-  const viewRegBtn = document.getElementById("view-regular");
-  const viewHipBtn = document.getElementById("view-hip");
 
   if (genBtn) genBtn.addEventListener("click", handleGenerate);
   if (applyBtn) applyBtn.addEventListener("click", handleApply);
@@ -623,32 +620,7 @@ function wireControls() {
   if (clearBtn) clearBtn.addEventListener("click", handleClear);
   if (exportRegBtn) exportRegBtn.addEventListener("click", handleExportReg);
   if (exportHipBtn) exportHipBtn.addEventListener("click", handleExportHip);
-  if (viewRegBtn)
-    viewRegBtn.addEventListener("click", () => setViewProfile("REG"));
-  if (viewHipBtn)
-    viewHipBtn.addEventListener("click", () => setViewProfile("HIP"));
 }
-
-function setViewProfile(profile) {
-  if (profile !== "REG" && profile !== "HIP") return;
-  if (currentViewProfile === profile) return;
-
-  currentViewProfile = profile;
-
-  const regBtn = document.getElementById("view-regular");
-  const hipBtn = document.getElementById("view-hip");
-
-  if (regBtn && hipBtn) {
-    if (profile === "REG") {
-      regBtn.classList.add("btn-chip-active");
-      hipBtn.classList.remove("btn-chip-active");
-    } else {
-      hipBtn.classList.add("btn-chip-active");
-      regBtn.classList.remove("btn-chip-active");
-    }
-  }
-}
-
 
 // === LOCAL ELIGIBLE MAP LOGIC (ported from backend) ===
 
@@ -805,7 +777,8 @@ function buildEligibleListForSlot_(
 
     const plateName = isHip ? (row.hipPlateName || '') : (row.regularPlateName || '');
     if (!plateName) return;
-    const plate = platesAll.find(p => p.name === plateName);
+    const plateByName = appState && appState.plateByName ? appState.plateByName : null;
+    const plate = plateByName ? plateByName[plateName] : platesAll.find(p => p.name === plateName);
     if (!plate) return;
 
     const mKey = getMealKeyFromSlot_(rowSlot);
@@ -954,6 +927,14 @@ function initializeDerivedState() {
   appState.platesHIP = getProgramPlatesLocal("HIP", plates);
   appState.historyMapsREG = appState.platesREG.length ? buildHistoryMaps_(appState.platesREG) : null;
   appState.historyMapsHIP = appState.platesHIP.length ? buildHistoryMaps_(appState.platesHIP) : null;
+
+  // NEW: quick lookup map
+  appState.plateByName = {};
+  plates.forEach((p) => {
+    if (p && p.name) {
+      appState.plateByName[p.name] = p;
+    }
+  });
 }
 
 
