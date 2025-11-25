@@ -462,6 +462,16 @@ body {
 
 /* EXPORT JPG LAYOUT */
 
+.bank-filters-extra {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  font-size: 0.8rem;
+}
+
+/* EXPORT JPG LAYOUT */
+
 .export-root {
   position: fixed;
   left: -9999px;

@@ -432,9 +432,21 @@ function buildDayCard(dayNumber, rows) {
   const dayIsOff = rows.some((r) => r.isOff);
   offInput.checked = dayIsOff;
 
-  offInput.addEventListener("change", (e) => {
-    handleDayOffToggle(dayNumber, e.target.checked);
-  });
+offInput.addEventListener("change", (e) => {
+  const checked = e.target.checked;
+  // Only confirm when turning the day OFF
+  if (checked) {
+    const ok = confirm(
+      "Mark this whole day as off? This will clear all plates for this day."
+    );
+    if (!ok) {
+      // User cancelled: revert the checkbox UI and do nothing
+      e.target.checked = false;
+      return;
+    }
+  }
+  handleDayOffToggle(dayNumber, checked);
+});
 
   const offText = document.createElement("span");
   offText.textContent = "Day off";
@@ -1184,11 +1196,6 @@ async function handleSlotSelectChange(profile, dayIndex, slot, newName) {
 async function handleDayOffToggle(dayIndex, isOff) {
   try {
     if (!appState || !Array.isArray(appState.menu)) return;
-      
-    if (!confirm("Mark Day as off? This will clear this day's selections.")) {
-        setStatus("Mark Day as off cancelled.");
-        return;
-    }
 
     const di = Number(dayIndex) || 1;
     const off = !!isOff;

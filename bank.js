@@ -5,6 +5,9 @@ let bankState = null;
 let bankControlsWired = false;
 let bankFilterText = "";
 let bankShowInactive = false;
+let bankFilterVegOnly = false;
+let bankFilterMealType = ""; // "", "breakfast", "lunch", "dinner", "snack"
+
 
 function setStatus(message) {
   const el = document.getElementById("status");
@@ -39,8 +42,34 @@ function renderBankSummary(state) {
 
 function applyBankFilters(plates) {
   const text = bankFilterText.trim().toLowerCase();
+
   return (plates || []).filter((p) => {
+    // Active / inactive
     if (!bankShowInactive && !p.active) return false;
+
+    // Vegetarian filter
+    if (bankFilterVegOnly && !p.vegetarian) return false;
+
+    // Meal-type filter
+    if (bankFilterMealType) {
+      const regMeals = (p.mealRegular || "").toLowerCase();
+      const hipMeals = (p.hipMeal || "").toLowerCase();
+      const combinedMeals = regMeals + " " + hipMeals;
+      const want = bankFilterMealType;
+
+      const matchesMeal =
+        (want === "breakfast" && combinedMeals.includes("breakfast")) ||
+        (want === "lunch" &&
+          (combinedMeals.includes("lunch") ||
+            combinedMeals.includes("lunch a") ||
+            combinedMeals.includes("lunch b"))) ||
+        (want === "dinner" && combinedMeals.includes("dinner")) ||
+        (want === "snack" && combinedMeals.includes("snack"));
+
+      if (!matchesMeal) return false;
+    }
+
+    // Free text search
     if (!text) return true;
 
     const haystack = [
@@ -667,7 +696,8 @@ function wireBankControls() {
 
   const searchInput = document.getElementById("bank-filter-input");
   const showInactiveInput = document.getElementById("bank-show-inactive");
-  const addBtn = document.getElementById("bank-add-plate");
+  const vegOnlyInput = document.getElementById("bank-filter-veg-only");
+  const mealTypeSelect = document.getElementById("bank-filter-meal-type");
 
   if (searchInput) {
     searchInput.addEventListener("input", (e) => {
@@ -683,9 +713,17 @@ function wireBankControls() {
     });
   }
 
-  if (addBtn) {
-    addBtn.addEventListener("click", () => {
-      openPlateEditor("add", null);
+  if (vegOnlyInput) {
+    vegOnlyInput.addEventListener("change", (e) => {
+      bankFilterVegOnly = !!e.target.checked;
+      renderBankList();
+    });
+  }
+
+  if (mealTypeSelect) {
+    mealTypeSelect.addEventListener("change", (e) => {
+      bankFilterMealType = (e.target.value || "").toLowerCase();
+      renderBankList();
     });
   }
 }
