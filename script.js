@@ -1248,7 +1248,7 @@ async function handleExportReg() {
 }
 
 async function handleExportHip() {
-  await withButtonBusy("btn-export-reg", "Exporting...", async () => {
+  await withButtonBusy("btn-export-hip", "Exporting...", async () => {
     try {
       if (!appState || !Array.isArray(appState.menu) || !appState.menu.length) {
         setStatus("No menu to export.");
