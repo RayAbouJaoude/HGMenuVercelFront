@@ -282,6 +282,24 @@ body {
   gap: 8px;
 }
 
+/* Mobile: keep the action bar visible while scrolling */
+@media (max-width: 768px) {
+  .controls-section {
+    position: sticky;
+    top: 0;
+    z-index: 15;
+    padding: 8px 0 10px;
+    margin-top: 4px;
+    margin-bottom: 12px;
+    background: linear-gradient(
+      to bottom,
+      var(--bg-main) 60%,
+      rgba(248, 250, 252, 0.95)
+    );
+    border-bottom: 1px solid rgba(209, 213, 219, 0.7);
+  }
+}
+
 .btn {
   border: none;
   border-radius: 999px;
