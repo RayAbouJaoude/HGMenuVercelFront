@@ -30,40 +30,79 @@
 
         <section class="bank-controls">
           <div class="bank-filter">
-            <label class="field-label" for="bank-filter-input">
-              Search plates
-            </label>
-            <input
-              id="bank-filter-input"
-              type="text"
-              class="input"
-              placeholder="Search by name, tag, protein, carb..."
-            />
-          </div>
+            <!-- Row 1: Name / Base -->
+            <div class="field-row">
+              <div class="field-group">
+                <label class="field-label" for="bank-filter-name">Name</label>
+                <input
+                  id="bank-filter-name"
+                  type="text"
+                  class="field-input"
+                  placeholder="Search by name"
+                />
+              </div>
 
-          <div class="bank-toggle">
-            <label class="checkbox">
-              <input id="bank-show-inactive" type="checkbox" />
-              <span>Show inactive plates</span>
-            </label>
-          </div>
+              <div class="field-group">
+                <label class="field-label" for="bank-filter-base">Base</label>
+                <input
+                  id="bank-filter-base"
+                  type="text"
+                  class="field-input"
+                  placeholder="Search by base"
+                />
+              </div>
+            </div>
 
-          <div class="bank-filters-extra">
-            <label class="checkbox">
-              <input id="bank-filter-veg-only" type="checkbox" />
-              <span>Vegetarian only</span>
-            </label>
+            <!-- Row 2: Protein / Carb -->
+            <div class="field-row">
+              <div class="field-group">
+                <label class="field-label" for="bank-filter-protein">Protein</label>
+                <input
+                  id="bank-filter-protein"
+                  type="text"
+                  class="field-input"
+                  placeholder="Search by protein"
+                />
+              </div>
 
-            <label class="select">
-              <span>Meal:</span>
-              <select id="bank-filter-meal-type">
-                <option value="">All</option>
+              <div class="field-group">
+                <label class="field-label" for="bank-filter-carb">Carb</label>
+                <input
+                  id="bank-filter-carb"
+                  type="text"
+                  class="field-input"
+                  placeholder="Search by carb"
+                />
+              </div>
+            </div>
+
+            <!-- Row 3: Veg / Meal / Inactive toggle -->
+            <div class="bank-filters-extra">
+              <label class="field-label" for="bank-filter-veg">
+                Vegetarian
+              </label>
+              <select id="bank-filter-veg" class="field-input" style="max-width: 170px">
+                <option value="all">All</option>
+                <option value="veg">Vegetarian only</option>
+                <option value="nonveg">Non-vegetarian only</option>
+              </select>
+
+              <label class="field-label" for="bank-filter-meal">
+                Meal
+              </label>
+              <select id="bank-filter-meal" class="field-input" style="max-width: 170px">
+                <option value="">All meals</option>
                 <option value="breakfast">Breakfast</option>
                 <option value="lunch">Lunch</option>
                 <option value="dinner">Dinner</option>
                 <option value="snack">Snack</option>
               </select>
-            </label>
+
+              <label class="checkbox bank-show-inactive">
+                <input id="bank-show-inactive" type="checkbox" />
+                <span>Include inactive plates</span>
+              </label>
+            </div>
           </div>
 
           <div class="bank-actions">
@@ -72,6 +111,7 @@
             </button>
           </div>
         </section>
+
 
         <div id="bank-list" class="bank-list">
           <!-- plate rows rendered by bank.js -->

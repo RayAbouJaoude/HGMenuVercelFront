@@ -741,6 +741,15 @@ select.field-input {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+  position: sticky;
+  bottom: 0;
+  padding-top: 8px;
+  padding-bottom: 4px;
+  background: linear-gradient(
+    to top,
+    var(--card-bg) 70%,
+    rgba(248, 250, 252, 0)
+  );
 }
 
 /* Make Save button stand out a bit more */
