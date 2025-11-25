@@ -368,6 +368,387 @@ body {
   gap: 8px;
 }
 
+/* ===========================
+   PLATE BANK: SUMMARY & FILTERS
+   =========================== */
+
+.bank-summary {
+  margin: 8px 0 10px;
+  padding: 10px 12px;
+  background: var(--card-subtle);
+  border-radius: 14px;
+  border: 1px solid var(--card-border);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  align-items: center;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.bank-summary span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+#bank-count-total,
+#bank-count-active,
+#bank-count-inactive {
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+#bank-week {
+  font-weight: 500;
+}
+
+/* Container for filters + add button */
+.bank-controls {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Search and filter block */
+.bank-filter {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* The “Vegetarian only / Meal” row */
+.bank-filters-extra {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  font-size: 0.8rem;
+}
+
+/* Show inactive toggle text smaller */
+.bank-show-inactive {
+  font-size: 0.8rem;
+}
+
+/* Add plate button container */
+.bank-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* Mobile-first: stack controls */
+@media (min-width: 768px) {
+  .bank-controls {
+    flex-direction: row;
+    align-items: flex-end;
+    justify-content: space-between;
+  }
+
+  .bank-filter {
+    flex: 1 1 auto;
+  }
+
+  .bank-actions {
+    flex: 0 0 auto;
+  }
+}
+
+/* ===========================
+   PLATE BANK: LIST & CARDS
+   =========================== */
+
+.bank-list {
+  margin-top: 14px;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
+/* More columns on wider screens */
+@media (min-width: 768px) {
+  .bank-list {
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  }
+}
+
+.bank-item {
+  background: var(--card-bg);
+  border-radius: 16px;
+  border: 1px solid var(--card-border);
+  padding: 10px 12px;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.05);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* Inactive plates: slightly dim + subtle stripe */
+.bank-item-inactive {
+  opacity: 0.6;
+  position: relative;
+}
+
+.bank-item-inactive::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 16px;
+  background: linear-gradient(
+    135deg,
+    rgba(148, 163, 184, 0.08),
+    rgba(148, 163, 184, 0)
+  );
+  pointer-events: none;
+}
+
+/* Header: name + status + tags */
+.bank-item-header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+@media (min-width: 640px) {
+  .bank-item-header {
+    flex-direction: column;
+  }
+}
+
+.bank-item-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+
+.bank-item-name {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+/* Status pill (Active / Inactive) */
+.bank-item-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.6);
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+/* Tags row: Vegetarian, meals, cost, complexity */
+.bank-item-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.bank-tag {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--chip-bg);
+  font-size: 0.7rem;
+  font-weight: 500;
+  color: var(--text-main);
+}
+
+.bank-tag-veg {
+  background: #dcfce7;
+  color: #166534;
+}
+
+/* Body: base/family/protein/carb/usage rows */
+.bank-item-body {
+  margin-top: 4px;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.bank-item-meta-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.bank-item-meta-row span {
+  white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+  .bank-item-meta-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .bank-item-meta-row span {
+    white-space: normal;
+  }
+}
+
+/* Actions: activate/deactivate + edit */
+.bank-item-actions {
+  margin-top: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+@media (max-width: 480px) {
+  .bank-item-actions .btn {
+    flex: 1 1 48%;
+    text-align: center;
+  }
+}
+
+/* ===========================
+   GENERIC FORM FIELDS
+   (used by bank editor & settings)
+   =========================== */
+
+.field-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.field-group {
+  flex: 1 1 140px;
+  min-width: 140px;
+}
+
+.field-group-full {
+  flex-basis: 100%;
+}
+
+.field-label {
+  display: block;
+  margin-bottom: 3px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.field-input,
+textarea.field-input,
+select.field-input {
+  width: 100%;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.7);
+  padding: 6px 9px;
+  font-size: 0.82rem;
+  color: var(--text-main);
+  background: white;
+  box-sizing: border-box;
+}
+
+.field-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px rgba(53, 95, 58, 0.15);
+}
+
+/* ===========================
+   PLATE EDITOR OVERLAY
+   =========================== */
+
+.bank-editor-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.5);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  z-index: 50;
+}
+
+/* On larger screens, center the panel */
+@media (min-width: 768px) {
+  .bank-editor-overlay {
+    align-items: center;
+  }
+}
+
+.bank-editor-panel {
+  width: 100%;
+  max-width: 480px;
+  max-height: 95vh;
+  background: var(--card-bg);
+  border-radius: 18px 18px 0 0;
+  padding: 14px 14px 10px;
+  box-shadow: 0 18px 45px rgba(15, 23, 42, 0.35);
+  overflow-y: auto;
+}
+
+/* Desktop: rounded on all sides */
+@media (min-width: 768px) {
+  .bank-editor-panel {
+    border-radius: 18px;
+  }
+}
+
+.bank-editor-header {
+  margin-bottom: 10px;
+}
+
+.bank-editor-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.bank-editor-subtitle {
+  margin: 2px 0 0;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.bank-editor-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.bank-editor-error {
+  margin-bottom: 6px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: 0.78rem;
+}
+
+/* Veg / cost / complexity row */
+.bank-editor-flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+/* Footer with buttons */
+.bank-editor-footer {
+  margin-top: 12px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* Make Save button stand out a bit more */
+.bank-editor-footer .btn-primary {
+  font-weight: 600;
+}
+
+
 /* PLATE PICKER OVERLAY */
 
 .hidden {
