@@ -1184,6 +1184,11 @@ async function handleSlotSelectChange(profile, dayIndex, slot, newName) {
 async function handleDayOffToggle(dayIndex, isOff) {
   try {
     if (!appState || !Array.isArray(appState.menu)) return;
+      
+    if (!confirm("Mark Day as off? This will clear this day's selections.")) {
+        setStatus("Mark Day as off cancelled.");
+        return;
+    }
 
     const di = Number(dayIndex) || 1;
     const off = !!isOff;
