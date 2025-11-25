@@ -5,7 +5,7 @@
 const APPS_SCRIPT_BASE =
   "https://script.google.com/macros/s/AKfycbwFydMflgAKhz01uHKQxMj1IW5f9CDxAWY4mT1xD6QBXI0cUrOTn_TJ1W46lEA_Xvs/exec";
 
-// Simple GET: ?action=...
+// Simple GET: ?action=... (+ optional params)
 async function apiGet(action, params) {
   const url = new URL(APPS_SCRIPT_BASE);
   url.searchParams.set("action", action);
@@ -16,13 +16,21 @@ async function apiGet(action, params) {
     });
   }
 
-  const res = await fetch(url.toString(), { method: "GET" });
+  let res;
+  try {
+    res = await fetch(url.toString(), { method: "GET" });
+  } catch (err) {
+    console.error("Network error calling backend (GET)", err);
+    throw new Error("Failed to reach backend (GET).");
+  }
+
   const text = await res.text();
 
   let json;
   try {
     json = JSON.parse(text);
   } catch (e) {
+    console.error("Non-JSON response from backend (GET):", text);
     throw new Error("Invalid JSON from backend: " + text.slice(0, 200));
   }
 
@@ -33,17 +41,21 @@ async function apiGet(action, params) {
   return json.data;
 }
 
-// Simple POST: ?action=... with JSON body
+// Simple POST: ?action=... with JSON body (no custom headers to avoid CORS preflight)
 async function apiPost(action, body) {
   const url = `${APPS_SCRIPT_BASE}?action=${encodeURIComponent(action)}`;
 
-  const res = await fetch(url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(body || {}),
-  });
+  let res;
+  try {
+    res = await fetch(url, {
+      method: "POST",
+      // IMPORTANT: no custom headers here, so the request is a "simple" POST
+      body: JSON.stringify(body || {}),
+    });
+  } catch (err) {
+    console.error("Network error calling backend (POST)", err);
+    throw new Error("Failed to reach backend (POST).");
+  }
 
   const text = await res.text();
 
@@ -51,6 +63,7 @@ async function apiPost(action, body) {
   try {
     json = JSON.parse(text);
   } catch (e) {
+    console.error("Non-JSON response from backend (POST):", text);
     throw new Error("Invalid JSON from backend: " + text.slice(0, 200));
   }
 

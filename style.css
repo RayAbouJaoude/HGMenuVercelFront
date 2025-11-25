@@ -857,6 +857,18 @@ select.field-input {
   color: var(--text-muted);
 }
 
+/* Always reserve space for vertical scrollbar on desktop */
+@media (min-width: 768px) {
+  html {
+    overflow-y: scroll;
+  }
+}
+
+body {
+  min-height: 100vh;
+}
+
+
 /* EXPORT JPG LAYOUT */
 
 .bank-filters-extra {
