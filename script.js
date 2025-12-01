@@ -1,5 +1,29 @@
 const DEFAULT_SLOTS = ["Breakfast", "Lunch A", "Lunch B", "Dinner", "Snack1", "Snack2"];
 
+const LUNCHA_PROTEIN_LIMITS = {
+  chicken: 3,
+  beef: 2,
+  seafood: 1, // shrimp / fish
+};
+
+function getProteinCategoryForLunchA_(protein) {
+  const p = (protein || "").toString().toLowerCase();
+  if (!p) return null;
+  if (p.includes("chicken")) return "chicken";
+  if (p.includes("beef")) return "beef";
+  if (
+    p.includes("shrimp") ||
+    p.includes("prawn") ||
+    p.includes("fish") ||
+    p.includes("salmon") ||
+    p.includes("tuna")
+  ) {
+    return "seafood";
+  }
+  return null;
+}
+
+
 // Global app state
 let appState = null;
 let controlsWired = false;
@@ -839,9 +863,6 @@ function buildEligibleListForSlot_(
   historyMaps
 ) {
   const isHip = (program === 'HIP');
-  const avoidSameFamilyConsecutiveDays = isHip
-    ? !!settings.hipAvoidSameFamilyConsecutiveDays
-    : !!settings.regAvoidSameFamilyConsecutiveDays;
 
   const normalizedMenu = Array.isArray(menuFromUi) ? menuFromUi.map(row => ({
     dayIndex: Number(row.dayIndex) || 1,
@@ -863,9 +884,7 @@ function buildEligibleListForSlot_(
     dinner: new Set(), snack1: new Set(), snack2: new Set(), other: new Set()
   };
   const usedPlatesGlobal = new Set();
-  const familiesByDay = {};
-  const lunchASelections = [];
-
+  const lunchAProteinCounts = { chicken: 0, beef: 0, seafood: 0 };
   normalizedMenu.forEach(row => {
     const d = row.dayIndex;
     const rowSlot = row.slot;
@@ -884,6 +903,14 @@ function buildEligibleListForSlot_(
 
     const mKey = getMealKeyFromSlot_(rowSlot);
     const base = plate.base || '';
+    // Count existing Lunch A protein usage for this profile
+    if (rowSlot === "Lunch A") {
+      const cat = getProteinCategoryForLunchA_(plate.protein);
+      if (cat && LUNCHA_PROTEIN_LIMITS[cat]) {
+        lunchAProteinCounts[cat] =
+          (lunchAProteinCounts[cat] || 0) + 1;
+      }
+    }
 
     const rawMealCfg = settings.perMeal[mKey] || {};
     const mealCfg = {
@@ -899,25 +926,6 @@ function buildEligibleListForSlot_(
         usedPlatesByMeal[mKey].add(plateName);
       }
       usedPlatesGlobal.add(plateName);
-    }
-
-    if (avoidSameFamilyConsecutiveDays && mKey !== 'snack1') {
-      const fam = (plate.family || '').toString();
-      if (fam) {
-        if (!familiesByDay[d]) familiesByDay[d] = new Set();
-        familiesByDay[d].add(fam);
-      }
-    }
-
-    if (!isHip && settings.limitProtein2Days && rowSlot === 'Lunch A') {
-      const protein = (plate.protein || '').toString().trim();
-      if (protein) {
-        lunchASelections.push({
-          dayIndex: d,
-          plateName,
-          protein
-        });
-      }
     }
   });
 
@@ -956,32 +964,17 @@ function buildEligibleListForSlot_(
         if (usedPlateSet.has(name) && name !== currentName) return;
       }
     }
+    // New Lunch A protein ceilings per week (per profile)
+    if (slot === "Lunch A") {
+      const cat = getProteinCategoryForLunchA_(plate.protein);
+      if (cat && LUNCHA_PROTEIN_LIMITS[cat]) {
+        const limit = LUNCHA_PROTEIN_LIMITS[cat];
+        const currentCount = lunchAProteinCounts[cat] || 0;
 
-    if (avoidSameFamilyConsecutiveDays && mealKeyForSlot !== 'snack1') {
-      const fam = (plate.family || '').toString();
-      if (fam) {
-        const prevDay = dayIndex - 1;
-        const prevSet = familiesByDay[prevDay];
-        if (prevDay >= 1 && prevSet && prevSet.has(fam) && name !== currentName) {
+        const isCurrent = name === currentName;
+        // If this plate is not already in this cell and we've hit the cap, block it
+        if (!isCurrent && currentCount >= limit) {
           return;
-        }
-      }
-    }
-
-    if (!isHip && settings.limitProtein2Days && slot === 'Lunch A') {
-      const proteinP = (plate.protein || '').toString().trim();
-      if (proteinP) {
-        for (let i = 0; i < lunchASelections.length; i++) {
-          const sel = lunchASelections[i];
-          const diff = Math.abs(dayIndex - sel.dayIndex);
-          if (diff === 0) continue;
-          if (!sel.protein) continue;
-
-          if (diff % 2 === 1) {
-            if (proteinP === sel.protein) return;
-          } else {
-            if (proteinP !== sel.protein) return;
-          }
         }
       }
     }

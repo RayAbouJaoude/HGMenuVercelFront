@@ -113,26 +113,15 @@ function renderSettingsForm(s) {
   const regAllowMeat = document.getElementById(
     "settings-reg-allowMeatInLunchB"
   );
-  const regLimitProtein = document.getElementById(
-    "settings-reg-limitProtein2Days"
-  );
-  const regAvoidFamily = document.getElementById("settings-reg-avoidSameFamily");
-
   if (regAllowMeat) regAllowMeat.checked = !!s.allowMeatInLunchB;
-  if (regLimitProtein) regLimitProtein.checked = !!s.limitProtein2Days;
-  if (regAvoidFamily)
-    regAvoidFamily.checked = !!s.regAvoidSameFamilyConsecutiveDays;
 
   // HIP flags
   const hipAllowMeat = document.getElementById(
     "settings-hip-allowMeatInLunchB"
   );
-  const hipAvoidFamily = document.getElementById("settings-hip-avoidSameFamily");
-
   if (hipAllowMeat)
     hipAllowMeat.checked = !!s.hipAllowMeatInLunchB;
-  if (hipAvoidFamily)
-    hipAvoidFamily.checked = !!s.hipAvoidSameFamilyConsecutiveDays;
+
 
   // Per-meal
   const per = s.perMeal || {};
@@ -189,15 +178,10 @@ function readSettingsFromForm() {
   const regAllowMeat = document.getElementById(
     "settings-reg-allowMeatInLunchB"
   );
-  const regLimitProtein = document.getElementById(
-    "settings-reg-limitProtein2Days"
-  );
-  const regAvoidFamily = document.getElementById("settings-reg-avoidSameFamily");
 
   const hipAllowMeat = document.getElementById(
     "settings-hip-allowMeatInLunchB"
   );
-  const hipAvoidFamily = document.getElementById("settings-hip-avoidSameFamily");
 
   function readPerMeal(key, idKey) {
     const cooldownEl = document.getElementById(
@@ -228,14 +212,7 @@ function readSettingsFromForm() {
     days,
     slots,
     allowMeatInLunchB: !!(regAllowMeat && regAllowMeat.checked),
-    limitProtein2Days: !!(regLimitProtein && regLimitProtein.checked),
-    regAvoidSameFamilyConsecutiveDays: !!(
-      regAvoidFamily && regAvoidFamily.checked
-    ),
     hipAllowMeatInLunchB: !!(hipAllowMeat && hipAllowMeat.checked),
-    hipAvoidSameFamilyConsecutiveDays: !!(
-      hipAvoidFamily && hipAvoidFamily.checked
-    ),
     perMeal,
   };
 }
