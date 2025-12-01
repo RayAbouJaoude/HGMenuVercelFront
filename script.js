@@ -726,6 +726,11 @@ function getMealKeysFromMealStringMulti_(mealStr) {
   return Array.from(keys);
 }
 
+function getPlateMealKeysForProgram_(plate) {
+  // plate.meal is already program-specific (REG vs HIP) thanks to getProgramPlatesLocal
+  return getMealKeysFromMealStringMulti_(plate && plate.meal ? plate.meal : '');
+}
+
 function buildHistoryMaps_(plates) {
   const plateLastSeen = {};
   const baseLastSeenByMeal = {};
@@ -751,28 +756,50 @@ function buildHistoryMaps_(plates) {
 }
 
 function isPlateEligibleByCooldown_(plate, slot, settings, currentWeek, historyMaps) {
-  const mealKey = getMealKeyFromSlot_(slot);
-
-  if (mealKey === 'snack1') return true;
-
-  const mealCfg = settings.perMeal[mealKey] || { cooldownWeeks: 0, rotateByBase: false };
-  const cooldown = Number(mealCfg.cooldownWeeks) || 0;
-  if (cooldown <= 0) return true;
+  if (!historyMaps) return true;
 
   const { plateLastSeen, baseLastSeenByMeal } = historyMaps;
 
+  // All meal keys this plate participates in for this profile (REG or HIP)
+  const allMealKeys = getPlateMealKeysForProgram_(plate);
+
+  // Keep Snack1 "free" if a plate is only Snack1
+  const nonSnackKeys = allMealKeys.filter((k) => k !== 'snack1');
+  if (!nonSnackKeys.length) {
+    return true;
+  }
+
+  const per = (settings && settings.perMeal) ? settings.perMeal : {};
+
+  // 1) Find stricter (higher) cooldown across all relevant meals for this plate
+  let maxCooldown = 0;
+  let rotateByBase = false;
+
+  nonSnackKeys.forEach((key) => {
+    const cfg = per[key] || {};
+    const cd = Number(cfg.cooldownWeeks) || 0;
+    if (cd > maxCooldown) maxCooldown = cd;
+    if (cfg.rotateByBase) rotateByBase = true; // any 'true' wins
+  });
+
+  if (maxCooldown <= 0) return true;
+
+  // 2) Compute when this plate/base was last seen in ANY of those meals
   let lastSeenKey = 0;
 
-  if (mealCfg.rotateByBase) {
+  if (rotateByBase) {
     const base = plate.base || '';
-    const mMap = baseLastSeenByMeal[mealKey] || {};
-    lastSeenKey = Number(mMap[base]) || 0;
+    nonSnackKeys.forEach((key) => {
+      const mMap = (baseLastSeenByMeal && baseLastSeenByMeal[key]) || {};
+      const val = Number(mMap[base]) || 0;
+      if (val > lastSeenKey) lastSeenKey = val;
+    });
   } else {
     lastSeenKey = Number(plateLastSeen[plate.name]) || 0;
   }
 
   if (!lastSeenKey) return true;
-  return (currentWeek - lastSeenKey) >= cooldown;
+  return (currentWeek - lastSeenKey) >= maxCooldown;
 }
 
 function plateAllowedForSlot_(plate, slot, program, settings) {
