@@ -164,7 +164,6 @@ function renderSettingsForm(s) {
   applyPerMeal("breakfast", "breakfast");
   applyPerMeal("lunch", "lunch");
   applyPerMeal("dinner", "dinner");
-  applyPerMeal("snack1", "snack1");
   applyPerMeal("snack2", "snack2");
 }
 
@@ -222,7 +221,6 @@ function readSettingsFromForm() {
     breakfast: readPerMeal("breakfast", "breakfast"),
     lunch: readPerMeal("lunch", "lunch"),
     dinner: readPerMeal("dinner", "dinner"),
-    snack1: readPerMeal("snack1", "snack1"),
     snack2: readPerMeal("snack2", "snack2"),
   };
 
