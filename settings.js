@@ -113,15 +113,26 @@ function renderSettingsForm(s) {
   const regAllowMeat = document.getElementById(
     "settings-reg-allowMeatInLunchB"
   );
+  const regLimitProtein = document.getElementById(
+    "settings-reg-limitProtein2Days"
+  );
+  const regAvoidFamily = document.getElementById("settings-reg-avoidSameFamily");
+
   if (regAllowMeat) regAllowMeat.checked = !!s.allowMeatInLunchB;
+  if (regLimitProtein) regLimitProtein.checked = !!s.limitProtein2Days;
+  if (regAvoidFamily)
+    regAvoidFamily.checked = !!s.regAvoidSameFamilyConsecutiveDays;
 
   // HIP flags
   const hipAllowMeat = document.getElementById(
     "settings-hip-allowMeatInLunchB"
   );
+  const hipAvoidFamily = document.getElementById("settings-hip-avoidSameFamily");
+
   if (hipAllowMeat)
     hipAllowMeat.checked = !!s.hipAllowMeatInLunchB;
-
+  if (hipAvoidFamily)
+    hipAvoidFamily.checked = !!s.hipAvoidSameFamilyConsecutiveDays;
 
   // Per-meal
   const per = s.perMeal || {};
@@ -153,6 +164,7 @@ function renderSettingsForm(s) {
   applyPerMeal("breakfast", "breakfast");
   applyPerMeal("lunch", "lunch");
   applyPerMeal("dinner", "dinner");
+  applyPerMeal("snack1", "snack1");
   applyPerMeal("snack2", "snack2");
 }
 
@@ -178,10 +190,15 @@ function readSettingsFromForm() {
   const regAllowMeat = document.getElementById(
     "settings-reg-allowMeatInLunchB"
   );
+  const regLimitProtein = document.getElementById(
+    "settings-reg-limitProtein2Days"
+  );
+  const regAvoidFamily = document.getElementById("settings-reg-avoidSameFamily");
 
   const hipAllowMeat = document.getElementById(
     "settings-hip-allowMeatInLunchB"
   );
+  const hipAvoidFamily = document.getElementById("settings-hip-avoidSameFamily");
 
   function readPerMeal(key, idKey) {
     const cooldownEl = document.getElementById(
@@ -205,6 +222,7 @@ function readSettingsFromForm() {
     breakfast: readPerMeal("breakfast", "breakfast"),
     lunch: readPerMeal("lunch", "lunch"),
     dinner: readPerMeal("dinner", "dinner"),
+    snack1: readPerMeal("snack1", "snack1"),
     snack2: readPerMeal("snack2", "snack2"),
   };
 
@@ -212,7 +230,14 @@ function readSettingsFromForm() {
     days,
     slots,
     allowMeatInLunchB: !!(regAllowMeat && regAllowMeat.checked),
+    limitProtein2Days: !!(regLimitProtein && regLimitProtein.checked),
+    regAvoidSameFamilyConsecutiveDays: !!(
+      regAvoidFamily && regAvoidFamily.checked
+    ),
     hipAllowMeatInLunchB: !!(hipAllowMeat && hipAllowMeat.checked),
+    hipAvoidSameFamilyConsecutiveDays: !!(
+      hipAvoidFamily && hipAvoidFamily.checked
+    ),
     perMeal,
   };
 }

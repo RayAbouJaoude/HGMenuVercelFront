@@ -79,6 +79,29 @@
                   When off, Lunch B is vegetarian only.
                 </small>
               </div>
+
+              <div class="field-group">
+                <label class="field-label field-label-inline">
+                  <input type="checkbox" id="settings-reg-limitProtein2Days" />
+                  <span>Use Lunch A protein parity rule</span>
+                </label>
+                <small class="field-help">
+                  Protein in Lunch A alternates across days (same/different) following your original rule.
+                </small>
+              </div>
+
+              <div class="field-group">
+                <label class="field-label field-label-inline">
+                  <input
+                    type="checkbox"
+                    id="settings-reg-avoidSameFamily"
+                  />
+                  <span>Avoid same family on consecutive days</span>
+                </label>
+                <small class="field-help">
+                  Prevents using the same <strong>family</strong> on back-to-back days for this profile.
+                </small>
+              </div>
             </div>
           </section>
 
@@ -95,6 +118,19 @@
                   HIP can have different Lunch B rules than Regular.
                 </small>
               </div>
+
+              <div class="field-group">
+                <label class="field-label field-label-inline">
+                  <input
+                    type="checkbox"
+                    id="settings-hip-avoidSameFamily"
+                  />
+                  <span>Avoid same family on consecutive days</span>
+                </label>
+                <small class="field-help">
+                  Same logic as Regular, but applied to HIP profile.
+                </small>
+              </div>
             </div>
           </section>
 
@@ -103,6 +139,7 @@
             <h3>Per-meal rules</h3>
             <p class="settings-card-hint">
               Cooldown is in weeks. You can rotate by plate name or by base.
+              Snack1 is always allowed to repeat more freely.
             </p>
 
             <div class="settings-permeal-wrapper">
@@ -186,6 +223,31 @@
                     <td class="settings-permeal-check">
                       <input
                         id="pm-dinner-uniqueByBaseInWeek"
+                        type="checkbox"
+                      />
+                    </td>
+                  </tr>
+
+                  <tr>
+                    <td class="settings-permeal-label">Snack1</td>
+                    <td>
+                      <input
+                        id="pm-snack1-cooldown"
+                        type="number"
+                        min="0"
+                        class="field-input field-input-small"
+                        autocomplete="off"
+                      />
+                    </td>
+                    <td class="settings-permeal-check">
+                      <input
+                        id="pm-snack1-rotateByBase"
+                        type="checkbox"
+                      />
+                    </td>
+                    <td class="settings-permeal-check">
+                      <input
+                        id="pm-snack1-uniqueByBaseInWeek"
                         type="checkbox"
                       />
                     </td>

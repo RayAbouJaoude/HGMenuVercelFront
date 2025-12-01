@@ -1,29 +1,5 @@
 const DEFAULT_SLOTS = ["Breakfast", "Lunch A", "Lunch B", "Dinner", "Snack1", "Snack2"];
 
-const LUNCHA_PROTEIN_LIMITS = {
-  chicken: 3,
-  beef: 2,
-  seafood: 1, // shrimp / fish
-};
-
-function getProteinCategoryForLunchA_(protein) {
-  const p = (protein || "").toString().toLowerCase();
-  if (!p) return null;
-  if (p.includes("chicken")) return "chicken";
-  if (p.includes("beef")) return "beef";
-  if (
-    p.includes("shrimp") ||
-    p.includes("prawn") ||
-    p.includes("fish") ||
-    p.includes("salmon") ||
-    p.includes("tuna")
-  ) {
-    return "seafood";
-  }
-  return null;
-}
-
-
 // Global app state
 let appState = null;
 let controlsWired = false;
@@ -750,11 +726,6 @@ function getMealKeysFromMealStringMulti_(mealStr) {
   return Array.from(keys);
 }
 
-function getPlateMealKeysForProgram_(plate) {
-  // plate.meal is already program-specific (REG vs HIP) thanks to getProgramPlatesLocal
-  return getMealKeysFromMealStringMulti_(plate && plate.meal ? plate.meal : '');
-}
-
 function buildHistoryMaps_(plates) {
   const plateLastSeen = {};
   const baseLastSeenByMeal = {};
@@ -780,50 +751,28 @@ function buildHistoryMaps_(plates) {
 }
 
 function isPlateEligibleByCooldown_(plate, slot, settings, currentWeek, historyMaps) {
-  if (!historyMaps) return true;
+  const mealKey = getMealKeyFromSlot_(slot);
+
+  if (mealKey === 'snack1') return true;
+
+  const mealCfg = settings.perMeal[mealKey] || { cooldownWeeks: 0, rotateByBase: false };
+  const cooldown = Number(mealCfg.cooldownWeeks) || 0;
+  if (cooldown <= 0) return true;
 
   const { plateLastSeen, baseLastSeenByMeal } = historyMaps;
 
-  // All meal keys this plate participates in for this profile (REG or HIP)
-  const allMealKeys = getPlateMealKeysForProgram_(plate);
-
-  // Keep Snack1 "free" if a plate is only Snack1
-  const nonSnackKeys = allMealKeys.filter((k) => k !== 'snack1');
-  if (!nonSnackKeys.length) {
-    return true;
-  }
-
-  const per = (settings && settings.perMeal) ? settings.perMeal : {};
-
-  // 1) Find stricter (higher) cooldown across all relevant meals for this plate
-  let maxCooldown = 0;
-  let rotateByBase = false;
-
-  nonSnackKeys.forEach((key) => {
-    const cfg = per[key] || {};
-    const cd = Number(cfg.cooldownWeeks) || 0;
-    if (cd > maxCooldown) maxCooldown = cd;
-    if (cfg.rotateByBase) rotateByBase = true; // any 'true' wins
-  });
-
-  if (maxCooldown <= 0) return true;
-
-  // 2) Compute when this plate/base was last seen in ANY of those meals
   let lastSeenKey = 0;
 
-  if (rotateByBase) {
+  if (mealCfg.rotateByBase) {
     const base = plate.base || '';
-    nonSnackKeys.forEach((key) => {
-      const mMap = (baseLastSeenByMeal && baseLastSeenByMeal[key]) || {};
-      const val = Number(mMap[base]) || 0;
-      if (val > lastSeenKey) lastSeenKey = val;
-    });
+    const mMap = baseLastSeenByMeal[mealKey] || {};
+    lastSeenKey = Number(mMap[base]) || 0;
   } else {
     lastSeenKey = Number(plateLastSeen[plate.name]) || 0;
   }
 
   if (!lastSeenKey) return true;
-  return (currentWeek - lastSeenKey) >= maxCooldown;
+  return (currentWeek - lastSeenKey) >= cooldown;
 }
 
 function plateAllowedForSlot_(plate, slot, program, settings) {
@@ -863,6 +812,9 @@ function buildEligibleListForSlot_(
   historyMaps
 ) {
   const isHip = (program === 'HIP');
+  const avoidSameFamilyConsecutiveDays = isHip
+    ? !!settings.hipAvoidSameFamilyConsecutiveDays
+    : !!settings.regAvoidSameFamilyConsecutiveDays;
 
   const normalizedMenu = Array.isArray(menuFromUi) ? menuFromUi.map(row => ({
     dayIndex: Number(row.dayIndex) || 1,
@@ -884,7 +836,9 @@ function buildEligibleListForSlot_(
     dinner: new Set(), snack1: new Set(), snack2: new Set(), other: new Set()
   };
   const usedPlatesGlobal = new Set();
-  const lunchAProteinCounts = { chicken: 0, beef: 0, seafood: 0 };
+  const familiesByDay = {};
+  const lunchASelections = [];
+
   normalizedMenu.forEach(row => {
     const d = row.dayIndex;
     const rowSlot = row.slot;
@@ -903,14 +857,6 @@ function buildEligibleListForSlot_(
 
     const mKey = getMealKeyFromSlot_(rowSlot);
     const base = plate.base || '';
-    // Count existing Lunch A protein usage for this profile
-    if (rowSlot === "Lunch A") {
-      const cat = getProteinCategoryForLunchA_(plate.protein);
-      if (cat && LUNCHA_PROTEIN_LIMITS[cat]) {
-        lunchAProteinCounts[cat] =
-          (lunchAProteinCounts[cat] || 0) + 1;
-      }
-    }
 
     const rawMealCfg = settings.perMeal[mKey] || {};
     const mealCfg = {
@@ -926,6 +872,25 @@ function buildEligibleListForSlot_(
         usedPlatesByMeal[mKey].add(plateName);
       }
       usedPlatesGlobal.add(plateName);
+    }
+
+    if (avoidSameFamilyConsecutiveDays && mKey !== 'snack1') {
+      const fam = (plate.family || '').toString();
+      if (fam) {
+        if (!familiesByDay[d]) familiesByDay[d] = new Set();
+        familiesByDay[d].add(fam);
+      }
+    }
+
+    if (!isHip && settings.limitProtein2Days && rowSlot === 'Lunch A') {
+      const protein = (plate.protein || '').toString().trim();
+      if (protein) {
+        lunchASelections.push({
+          dayIndex: d,
+          plateName,
+          protein
+        });
+      }
     }
   });
 
@@ -964,17 +929,32 @@ function buildEligibleListForSlot_(
         if (usedPlateSet.has(name) && name !== currentName) return;
       }
     }
-    // New Lunch A protein ceilings per week (per profile)
-    if (slot === "Lunch A") {
-      const cat = getProteinCategoryForLunchA_(plate.protein);
-      if (cat && LUNCHA_PROTEIN_LIMITS[cat]) {
-        const limit = LUNCHA_PROTEIN_LIMITS[cat];
-        const currentCount = lunchAProteinCounts[cat] || 0;
 
-        const isCurrent = name === currentName;
-        // If this plate is not already in this cell and we've hit the cap, block it
-        if (!isCurrent && currentCount >= limit) {
+    if (avoidSameFamilyConsecutiveDays && mealKeyForSlot !== 'snack1') {
+      const fam = (plate.family || '').toString();
+      if (fam) {
+        const prevDay = dayIndex - 1;
+        const prevSet = familiesByDay[prevDay];
+        if (prevDay >= 1 && prevSet && prevSet.has(fam) && name !== currentName) {
           return;
+        }
+      }
+    }
+
+    if (!isHip && settings.limitProtein2Days && slot === 'Lunch A') {
+      const proteinP = (plate.protein || '').toString().trim();
+      if (proteinP) {
+        for (let i = 0; i < lunchASelections.length; i++) {
+          const sel = lunchASelections[i];
+          const diff = Math.abs(dayIndex - sel.dayIndex);
+          if (diff === 0) continue;
+          if (!sel.protein) continue;
+
+          if (diff % 2 === 1) {
+            if (proteinP === sel.protein) return;
+          } else {
+            if (proteinP !== sel.protein) return;
+          }
         }
       }
     }
