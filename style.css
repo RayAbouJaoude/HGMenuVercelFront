@@ -610,6 +610,15 @@ body {
   }
 }
 
+.settings-permeal-disabled {
+  opacity: 0.5;
+}
+.settings-permeal-na {
+  font-size: 0.8rem;
+  font-style: italic;
+}
+
+
 /* ===========================
    GENERIC FORM FIELDS
    (used by bank editor & settings)
