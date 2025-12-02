@@ -728,7 +728,8 @@ function getMealKeysFromMealStringMulti_(mealStr) {
 
 function buildHistoryMaps_(plates) {
   const plateLastSeen = {};
-  const baseLastSeenByMeal = {};
+  const baseLastSeenByMeal = {};   // kept for backward compatibility if needed
+  const baseLastSeenGlobal = {};   // NEW – per base across all meals in this program
 
   (plates || []).forEach(p => {
     const name = p.name;
@@ -736,6 +737,12 @@ function buildHistoryMaps_(plates) {
     const lastSeenNum = Number(p.lastSeen) || 0;
 
     plateLastSeen[name] = lastSeenNum;
+
+    if (base) {
+      if (!baseLastSeenGlobal[base] || lastSeenNum > baseLastSeenGlobal[base]) {
+        baseLastSeenGlobal[base] = lastSeenNum;
+      }
+    }
 
     const mealKeys = getMealKeysFromMealStringMulti_(p.meal);
     mealKeys.forEach(mealKey => {
@@ -747,28 +754,44 @@ function buildHistoryMaps_(plates) {
     });
   });
 
-  return { plateLastSeen, baseLastSeenByMeal };
+  return { plateLastSeen, baseLastSeenByMeal, baseLastSeenGlobal };
 }
 
 function isPlateEligibleByCooldown_(plate, slot, settings, currentWeek, historyMaps) {
-  const mealKey = getMealKeyFromSlot_(slot);
+  // Snack1 stays "free"
+  const slotMealKey = getMealKeyFromSlot_(slot);
+  if (slotMealKey === 'snack1') return true;
 
-  if (mealKey === 'snack1') return true;
+  const { plateLastSeen, baseLastSeenGlobal } = historyMaps;
 
-  const mealCfg = settings.perMeal[mealKey] || { cooldownWeeks: 0, rotateByBase: false };
-  const cooldown = Number(mealCfg.cooldownWeeks) || 0;
+  // Figure out which meals this plate participates in (for this program)
+  const mealKeys = getMealKeysFromMealStringMulti_(plate.meal || '');
+
+  let cooldown = 0;
+  let rotateByBase = false;
+
+  mealKeys.forEach(mKey => {
+    if (mKey === 'snack1') return; // don't let Snack1 settings affect rotation
+    const cfg = settings.perMeal[mKey] || {};
+    const cd = Number(cfg.cooldownWeeks) || 0;
+    if (cd > cooldown) {
+      cooldown = cd;
+      rotateByBase = !!cfg.rotateByBase;
+    } else if (cd === cooldown && cd > 0) {
+      // if equal cooldown, OR the rotateByBase flag for safety
+      rotateByBase = rotateByBase || !!cfg.rotateByBase;
+    }
+  });
+
   if (cooldown <= 0) return true;
-
-  const { plateLastSeen, baseLastSeenByMeal } = historyMaps;
 
   let lastSeenKey = 0;
 
-  if (mealCfg.rotateByBase) {
+  if (rotateByBase) {
     const base = plate.base || '';
-    const mMap = baseLastSeenByMeal[mealKey] || {};
-    lastSeenKey = Number(mMap[base]) || 0;
+    lastSeenKey = base ? Number(baseLastSeenGlobal[base] || 0) : 0;
   } else {
-    lastSeenKey = Number(plateLastSeen[plate.name]) || 0;
+    lastSeenKey = Number(plateLastSeen[plate.name] || 0);
   }
 
   if (!lastSeenKey) return true;
@@ -801,6 +824,20 @@ function plateAllowedForSlot_(plate, slot, program, settings) {
   return true;
 }
 
+function getLunchAProteinKey_(plate) {
+  const raw = (plate && plate.protein ? plate.protein : '')
+    .toString()
+    .toLowerCase();
+
+  if (!raw) return null;
+  if (raw.includes('chicken')) return 'chicken';
+  if (raw.includes('beef')) return 'beef';
+  if (raw.includes('fish') || raw.includes('shrimp') || raw.includes('prawn')) {
+    return 'fishShrimp';
+  }
+  return null;
+}
+
 function buildEligibleListForSlot_(
   menuFromUi,
   platesAll,
@@ -812,6 +849,16 @@ function buildEligibleListForSlot_(
   historyMaps
 ) {
   const isHip = (program === 'HIP');
+  const slotLower = (slot || '').toString().toLowerCase();
+
+  const lunchCapsCfg = (settings && settings.lunchAProteinCaps) || {};
+  const lunchCapsEnabled = !!lunchCapsCfg.enabled;
+
+  const lunchAProteinCounts = {
+    chicken: 0,
+    beef: 0,
+    fishShrimp: 0
+  };
 
   const normalizedMenu = Array.isArray(menuFromUi) ? menuFromUi.map(row => ({
     dayIndex: Number(row.dayIndex) || 1,
@@ -868,6 +915,17 @@ function buildEligibleListForSlot_(
       }
       usedPlatesGlobal.add(plateName);
     }
+
+    // Count Lunch A proteins used so far for this program
+    if (lunchCapsEnabled) {
+      const rowSlotLower = (rowSlot || '').toString().toLowerCase();
+      if (rowSlotLower === 'lunch a') {
+        const protKey = getLunchAProteinKey_(plate);
+        if (protKey && Object.prototype.hasOwnProperty.call(lunchAProteinCounts, protKey)) {
+          lunchAProteinCounts[protKey]++;
+        }
+      }
+    }
   });
 
   const currentRow = normalizedMenu.find(
@@ -893,6 +951,27 @@ function buildEligibleListForSlot_(
     const name = plate.name;
     const base = plate.base || '';
 
+    // Enforce Lunch A ceilings (per program)
+    if (lunchCapsEnabled && slotLower === 'lunch a') {
+      const protKey = getLunchAProteinKey_(plate);
+      if (protKey === 'chicken') {
+        const limit = Number(lunchCapsCfg.chickenMax) || 0;
+        if (limit > 0 && lunchAProteinCounts.chicken >= limit && name !== currentName) {
+          return;
+        }
+      } else if (protKey === 'beef') {
+        const limit = Number(lunchCapsCfg.beefMax) || 0;
+        if (limit > 0 && lunchAProteinCounts.beef >= limit && name !== currentName) {
+          return;
+        }
+      } else if (protKey === 'fishShrimp') {
+        const limit = Number(lunchCapsCfg.fishShrimpMax) || 0;
+        if (limit > 0 && lunchAProteinCounts.fishShrimp >= limit && name !== currentName) {
+          return;
+        }
+      }
+    }
+
     if (mealKeyForSlot !== 'snack1') {
       if (usedPlatesGlobal.has(name) && name !== currentName) return;
 
@@ -905,6 +984,7 @@ function buildEligibleListForSlot_(
         if (usedPlateSet.has(name) && name !== currentName) return;
       }
     }
+
     eligible.push(plate);
   });
 
@@ -922,7 +1002,6 @@ function buildEligibleListForSlot_(
     vegetarian: !!p.vegetarian
   }));
 }
-
 
 function getProgramPlatesLocal(program, allPlates) {
   const isHip = (program === "HIP");
