@@ -18,331 +18,219 @@
         </nav>
       </div>
     </header>
-
     <main class="app-main">
-      <section id="status" class="status">
-        Loading state from Google Sheets...
-      </section>
+      <section id="status" class="status">Loading settings...</section>
 
-      <section id="settings-error" class="status status-error" hidden></section>
+      <section class="settings-section">
 
-      <section class="settings-layout">
-        <!-- Basic config -->
-        <section class="settings-card">
-          <h3>Week structure</h3>
-          <p class="settings-card-hint">
-            How many days in the planning week. Slots are fixed in the backend and no longer editable here.
-          </p>
-          <div class="settings-fields">
-            <div class="field-row">
-              <div class="field-group">
-                <label for="settings-days" class="field-label">
-                  Days per week
-                </label>
-                <input
-                  id="settings-days"
-                  type="number"
-                  min="1"
-                  max="7"
-                  class="field-input"
-                  autocomplete="off"
-                />
-                <small class="field-help">Default is 6 days.</small>
+
+        <div class="settings-cards">
+          <!-- Week structure -->
+          <section class="settings-card">
+            <h3>Week structure</h3>
+            <div class="settings-fields">
+              <div class="field-row">
+                <div class="field-group">
+                  <label for="settings-days" class="field-label">Days per week</label>
+                  <input
+                    id="settings-days"
+                    type="number"
+                    min="1"
+                    max="7"
+                    class="field-input"
+                    autocomplete="off"
+                  />
+                </div>
+
+                <div class="field-group field-group-full">
+                  <label for="settings-slots" class="field-label">
+                    Slots (one per line)
+                  </label>
+                  <textarea
+                    id="settings-slots"
+                    class="field-input field-textarea"
+                    rows="4"
+                    spellcheck="false"
+                  ></textarea>
+                  <small class="field-help">
+                    Example:
+                    Breakfast
+                    · Lunch A
+                    · Lunch B
+                    · Dinner
+                    · Snack1
+                    · Snack2
+                  </small>
+                </div>
               </div>
             </div>
-          </div>
-        </section>
+          </section>
 
-        <!-- Regular profile -->
-        <section class="settings-card">
-          <h3>Regular profile rules</h3>
-          <div class="settings-fields">
-            <div class="field-group">
-              <label class="field-label field-label-inline">
-                <input
-                  type="checkbox"
-                  id="settings-reg-allowMeatInLunchB"
-                />
-                <span>Allow meat in Lunch B</span>
-              </label>
-              <small class="field-help">
-                If off, Lunch B for Regular profile will only show vegetarian plates.
-              </small>
-            </div>
-          </div>
-        </section>
-
-        <!-- HIP profile -->
-        <section class="settings-card">
-          <h3>HIP (high protein) profile rules</h3>
-          <div class="settings-fields">
-            <div class="field-group">
-              <label class="field-label field-label-inline">
-                <input
-                  type="checkbox"
-                  id="settings-hip-allowMeatInLunchB"
-                />
-                <span>Allow meat in Lunch B</span>
-              </label>
-              <small class="field-help">
-                HIP can have different Lunch B rules than Regular.
-              </small>
-            </div>
-          </div>
-        </section>
-
-        <!-- Lunch A protein ceilings -->
-        <section class="settings-card">
-          <h3>Lunch A protein ceilings</h3>
-          <p class="settings-card-hint">
-            Limit how many times each protein can appear in Lunch A per week (per profile).
-          </p>
-          <div class="settings-fields">
-            <div class="field-group">
-              <label class="field-label field-label-inline">
-                <input
-                  type="checkbox"
-                  id="settings-lunchA-proteinCapsEnabled"
-                />
-                <span>Enforce ceilings for Lunch A</span>
-              </label>
-              <small class="field-help">
-                When on, Lunch A will respect the max counts below (per week, per profile).
-              </small>
-            </div>
-
-            <div class="field-row">
+          <!-- Regular profile -->
+          <section class="settings-card">
+            <h3>Regular profile rules</h3>
+            <div class="settings-fields">
               <div class="field-group">
-                <label
-                  for="settings-lunchA-chickenMax"
-                  class="field-label"
-                >
-                  Max chicken plates / week (Lunch A)
+                <label class="field-label field-label-inline">
+                  <input type="checkbox" id="settings-reg-allowMeatInLunchB" />
+                  <span>Allow meat in Lunch B</span>
                 </label>
-                <input
-                  id="settings-lunchA-chickenMax"
-                  type="number"
-                  min="0"
-                  class="field-input field-input-small"
-                  autocomplete="off"
-                />
-                <small class="field-help">0 = no limit</small>
-              </div>
-
-              <div class="field-group">
-                <label
-                  for="settings-lunchA-beefMax"
-                  class="field-label"
-                >
-                  Max beef plates / week (Lunch A)
-                </label>
-                <input
-                  id="settings-lunchA-beefMax"
-                  type="number"
-                  min="0"
-                  class="field-input field-input-small"
-                  autocomplete="off"
-                />
-                <small class="field-help">0 = no limit</small>
-              </div>
-
-              <div class="field-group">
-                <label
-                  for="settings-lunchA-fishShrimpMax"
-                  class="field-label"
-                >
-                  Max fish/shrimp plates / week (Lunch A)
-                </label>
-                <input
-                  id="settings-lunchA-fishShrimpMax"
-                  type="number"
-                  min="0"
-                  class="field-input field-input-small"
-                  autocomplete="off"
-                />
-                <small class="field-help">0 = no limit</small>
+                <small class="field-help">
+                  When off, Lunch B is vegetarian only.
+                </small>
               </div>
             </div>
-          </div>
-        </section>
+          </section>
 
-        <!-- Per-meal rules -->
-        <section class="settings-card">
-          <h3>Per-meal rules</h3>
-          <p class="settings-card-hint">
-            Cooldown is in weeks. You can rotate by plate name or by base.
-          </p>
+          <!-- HIP profile -->
+          <section class="settings-card">
+            <h3>High protein (HIP) rules</h3>
+            <div class="settings-fields">
+              <div class="field-group">
+                <label class="field-label field-label-inline">
+                  <input type="checkbox" id="settings-hip-allowMeatInLunchB" />
+                  <span>Allow meat in Lunch B</span>
+                </label>
+                <small class="field-help">
+                  HIP can have different Lunch B rules than Regular.
+                </small>
+              </div>
+            </div>
+          </section>
 
-          <div class="settings-permeal-wrapper">
-            <table class="settings-permeal-table">
-              <thead>
-                <tr>
-                  <th>Meal</th>
-                  <th>Cooldown (weeks)</th>
-                  <th>Rotate by base</th>
-                  <th>Unique base within week</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td>Breakfast</td>
-                  <td>
-                    <input
-                      id="pm-breakfast-cooldown"
-                      type="number"
-                      min="0"
-                      class="field-input field-input-small"
-                    />
-                  </td>
-                  <td class="cell-center">
-                    <input
-                      id="pm-breakfast-rotateByBase"
-                      type="checkbox"
-                    />
-                  </td>
-                  <td class="cell-center">
-                    <input
-                      id="pm-breakfast-uniqueByBaseInWeek"
-                      type="checkbox"
-                    />
-                  </td>
-                </tr>
+          <!-- Per-meal rules -->
+          <section class="settings-card">
+            <h3>Per-meal rules</h3>
+            <p class="settings-card-hint">
+              Cooldown is in weeks. You can rotate by plate name or by base.
+            </p>
 
-                <tr>
-                  <td>Lunch</td>
-                  <td>
-                    <input
-                      id="pm-lunch-cooldown"
-                      type="number"
-                      min="0"
-                      class="field-input field-input-small"
-                    />
-                  </td>
-                  <td class="cell-center">
-                    <input
-                      id="pm-lunch-rotateByBase"
-                      type="checkbox"
-                    />
-                  </td>
-                  <td class="cell-center">
-                    <input
-                      id="pm-lunch-uniqueByBaseInWeek"
-                      type="checkbox"
-                    />
-                  </td>
-                </tr>
+            <div class="settings-permeal-wrapper">
+              <table class="settings-permeal-table">
+                <thead>
+                  <tr>
+                    <th>Meal</th>
+                    <th>Cooldown (weeks)</th>
+                    <th>Rotate by base</th>
+                    <th>Unique base in week</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td class="settings-permeal-label">Breakfast</td>
+                    <td>
+                      <input
+                        id="pm-breakfast-cooldown"
+                        type="number"
+                        min="0"
+                        class="field-input field-input-small"
+                        autocomplete="off"
+                      />
+                    </td>
+                    <td class="settings-permeal-check">
+                      <input
+                        id="pm-breakfast-rotateByBase"
+                        type="checkbox"
+                      />
+                    </td>
+                    <td class="settings-permeal-check">
+                      <input
+                        id="pm-breakfast-uniqueByBaseInWeek"
+                        type="checkbox"
+                      />
+                    </td>
+                  </tr>
 
-                <tr>
-                  <td>Dinner</td>
-                  <td>
-                    <input
-                      id="pm-dinner-cooldown"
-                      type="number"
-                      min="0"
-                      class="field-input field-input-small"
-                    />
-                  </td>
-                  <td class="cell-center">
-                    <input
-                      id="pm-dinner-rotateByBase"
-                      type="checkbox"
-                    />
-                  </td>
-                  <td class="cell-center">
-                    <input
-                      id="pm-dinner-uniqueByBaseInWeek"
-                      type="checkbox"
-                    />
-                  </td>
-                </tr>
+                  <tr>
+                    <td class="settings-permeal-label">Lunch</td>
+                    <td>
+                      <input
+                        id="pm-lunch-cooldown"
+                        type="number"
+                        min="0"
+                        class="field-input field-input-small"
+                        autocomplete="off"
+                      />
+                    </td>
+                    <td class="settings-permeal-check">
+                      <input
+                        id="pm-lunch-rotateByBase"
+                        type="checkbox"
+                      />
+                    </td>
+                    <td class="settings-permeal-check">
+                      <input
+                        id="pm-lunch-uniqueByBaseInWeek"
+                        type="checkbox"
+                      />
+                    </td>
+                  </tr>
 
-                <tr>
-                  <td>Snack 1</td>
-                  <td>
-                    <input
-                      id="pm-snack1-cooldown"
-                      type="number"
-                      min="0"
-                      class="field-input field-input-small"
-                    />
-                  </td>
-                  <td class="cell-center">
-                    <input
-                      id="pm-snack1-rotateByBase"
-                      type="checkbox"
-                    />
-                  </td>
-                  <td class="cell-center">
-                    <input
-                      id="pm-snack1-uniqueByBaseInWeek"
-                      type="checkbox"
-                    />
-                  </td>
-                </tr>
+                  <tr>
+                    <td class="settings-permeal-label">Dinner</td>
+                    <td>
+                      <input
+                        id="pm-dinner-cooldown"
+                        type="number"
+                        min="0"
+                        class="field-input field-input-small"
+                        autocomplete="off"
+                      />
+                    </td>
+                    <td class="settings-permeal-check">
+                      <input
+                        id="pm-dinner-rotateByBase"
+                        type="checkbox"
+                      />
+                    </td>
+                    <td class="settings-permeal-check">
+                      <input
+                        id="pm-dinner-uniqueByBaseInWeek"
+                        type="checkbox"
+                      />
+                    </td>
+                  </tr>
 
-                <tr>
-                  <td>Snack 2</td>
-                  <td>
-                    <input
-                      id="pm-snack2-cooldown"
-                      type="number"
-                      min="0"
-                      class="field-input field-input-small"
-                    />
-                  </td>
-                  <td class="cell-center">
-                    <input
-                      id="pm-snack2-rotateByBase"
-                      type="checkbox"
-                    />
-                  </td>
-                  <td class="cell-center">
-                    <input
-                      id="pm-snack2-uniqueByBaseInWeek"
-                      type="checkbox"
-                    />
-                  </td>
-                </tr>
+                  <tr>
+                    <td class="settings-permeal-label">Snack2</td>
+                    <td>
+                      <input
+                        id="pm-snack2-cooldown"
+                        type="number"
+                        min="0"
+                        class="field-input field-input-small"
+                        autocomplete="off"
+                      />
+                    </td>
+                    <td class="settings-permeal-check">
+                      <input
+                        id="pm-snack2-rotateByBase"
+                        type="checkbox"
+                      />
+                    </td>
+                    <td class="settings-permeal-check">
+                      <input
+                        id="pm-snack2-uniqueByBaseInWeek"
+                        type="checkbox"
+                      />
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
 
-                <tr>
-                  <td>Other</td>
-                  <td>
-                    <input
-                      id="pm-other-cooldown"
-                      type="number"
-                      min="0"
-                      class="field-input field-input-small"
-                    />
-                  </td>
-                  <td class="cell-center">
-                    <input
-                      id="pm-other-rotateByBase"
-                      type="checkbox"
-                    />
-                  </td>
-                  <td class="cell-center">
-                    <input
-                      id="pm-other-uniqueByBaseInWeek"
-                      type="checkbox"
-                    />
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </section>
+        <p id="settings-error" class="settings-error"></p>
 
-        <!-- Actions -->
-        <section class="settings-card settings-card-actions">
-          <div class="settings-actions">
-            <button id="settings-revert" class="btn btn-secondary btn-sm">
-              Revert
-            </button>
-            <button id="settings-save" class="btn btn-primary btn-sm">
-              Save settings
-            </button>
-          </div>
-        </section>
+        <div class="settings-actions">
+          <button id="settings-revert" class="btn btn-secondary btn-sm">
+            Revert changes
+          </button>
+          <button id="settings-save" class="btn btn-primary btn-sm">
+            Save settings
+          </button>
+        </div>
       </section>
     </main>
 
