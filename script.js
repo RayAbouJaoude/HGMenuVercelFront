@@ -192,14 +192,6 @@ function groupMenuByDay(menu) {
 }
 
 function getSlotsOrder() {
-  if (
-    appState &&
-    appState.settings &&
-    Array.isArray(appState.settings.slots) &&
-    appState.settings.slots.length
-  ) {
-    return appState.settings.slots.slice();
-  }
   return DEFAULT_SLOTS.slice();
 }
 

@@ -98,15 +98,9 @@ function renderSettingsForm(s) {
   showSettingsError("");
 
   const daysInput = document.getElementById("settings-days");
-  const slotsTextarea = document.getElementById("settings-slots");
 
   if (daysInput) {
     daysInput.value = s.days != null ? s.days : 6;
-  }
-
-  if (slotsTextarea) {
-    const slots = Array.isArray(s.slots) && s.slots.length ? s.slots : [];
-    slotsTextarea.value = slots.join("\n");
   }
 
   // Regular profile flags
@@ -169,12 +163,17 @@ function parseSlotsFromTextarea(text) {
 
 function readSettingsFromForm() {
   const daysInput = document.getElementById("settings-days");
-  const slotsTextarea = document.getElementById("settings-slots");
 
   const days = daysInput ? Number(daysInput.value) || 6 : 6;
-  const slots = slotsTextarea
-    ? parseSlotsFromTextarea(slotsTextarea.value)
-    : [];
+
+  // Keep the existing slots from the last loaded settings
+  // so they can't be edited from the UI.
+  const slots =
+    settingsState &&
+    Array.isArray(settingsState.slots) &&
+    settingsState.slots.length
+      ? settingsState.slots
+      : ["Breakfast", "Lunch A", "Lunch B", "Dinner", "Snack1", "Snack2"];
 
   const regAllowMeat = document.getElementById(
     "settings-reg-allowMeatInLunchB"
