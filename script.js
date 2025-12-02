@@ -812,9 +812,6 @@ function buildEligibleListForSlot_(
   historyMaps
 ) {
   const isHip = (program === 'HIP');
-  const avoidSameFamilyConsecutiveDays = isHip
-    ? !!settings.hipAvoidSameFamilyConsecutiveDays
-    : !!settings.regAvoidSameFamilyConsecutiveDays;
 
   const normalizedMenu = Array.isArray(menuFromUi) ? menuFromUi.map(row => ({
     dayIndex: Number(row.dayIndex) || 1,
@@ -836,8 +833,6 @@ function buildEligibleListForSlot_(
     dinner: new Set(), snack1: new Set(), snack2: new Set(), other: new Set()
   };
   const usedPlatesGlobal = new Set();
-  const familiesByDay = {};
-  const lunchASelections = [];
 
   normalizedMenu.forEach(row => {
     const d = row.dayIndex;
@@ -872,25 +867,6 @@ function buildEligibleListForSlot_(
         usedPlatesByMeal[mKey].add(plateName);
       }
       usedPlatesGlobal.add(plateName);
-    }
-
-    if (avoidSameFamilyConsecutiveDays && mKey !== 'snack1') {
-      const fam = (plate.family || '').toString();
-      if (fam) {
-        if (!familiesByDay[d]) familiesByDay[d] = new Set();
-        familiesByDay[d].add(fam);
-      }
-    }
-
-    if (!isHip && settings.limitProtein2Days && rowSlot === 'Lunch A') {
-      const protein = (plate.protein || '').toString().trim();
-      if (protein) {
-        lunchASelections.push({
-          dayIndex: d,
-          plateName,
-          protein
-        });
-      }
     }
   });
 
@@ -929,36 +905,6 @@ function buildEligibleListForSlot_(
         if (usedPlateSet.has(name) && name !== currentName) return;
       }
     }
-
-    if (avoidSameFamilyConsecutiveDays && mealKeyForSlot !== 'snack1') {
-      const fam = (plate.family || '').toString();
-      if (fam) {
-        const prevDay = dayIndex - 1;
-        const prevSet = familiesByDay[prevDay];
-        if (prevDay >= 1 && prevSet && prevSet.has(fam) && name !== currentName) {
-          return;
-        }
-      }
-    }
-
-    if (!isHip && settings.limitProtein2Days && slot === 'Lunch A') {
-      const proteinP = (plate.protein || '').toString().trim();
-      if (proteinP) {
-        for (let i = 0; i < lunchASelections.length; i++) {
-          const sel = lunchASelections[i];
-          const diff = Math.abs(dayIndex - sel.dayIndex);
-          if (diff === 0) continue;
-          if (!sel.protein) continue;
-
-          if (diff % 2 === 1) {
-            if (proteinP === sel.protein) return;
-          } else {
-            if (proteinP !== sel.protein) return;
-          }
-        }
-      }
-    }
-
     eligible.push(plate);
   });
 
