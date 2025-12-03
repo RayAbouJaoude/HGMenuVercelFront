@@ -1,27 +1,31 @@
 // api.js
-// Shared helpers for talking to the Apps Script backend.
+// Shared helpers for talking to the new Vercel/Netlify backend.
+// We keep the same apiGet/apiPost(action, ...) interface that your
+// existing script.js / bank.js / settings.js already use.
 
-// api.js – NEW VERSION (Vercel)
-const BASE_URL = ""; // relative – frontend & api hosted together
+const API_BASE = ""; // relative to current origin
 
-// Simple GET: ?action=... (+ optional params)
+// Simple GET: /api/app?action=...&param=...
 async function apiGet(action, params) {
-  const url = new URL(APPS_SCRIPT_BASE);
-  url.searchParams.set("action", action);
+  const url = new URL("/api/app", window.location.origin);
+  if (action) {
+    url.searchParams.set("action", String(action));
+  }
 
   if (params && typeof params === "object") {
     Object.entries(params).forEach(([key, value]) => {
-      url.searchParams.set(key, String(value));
+      if (value !== undefined && value !== null) {
+        url.searchParams.set(key, String(value));
+      }
     });
   }
 
-  let res;
-  try {
-    res = await fetch(url.toString(), { method: "GET" });
-  } catch (err) {
-    console.error("Network error calling backend (GET)", err);
-    throw new Error("Failed to reach backend (GET).");
-  }
+  const res = await fetch(url.toString(), {
+    method: "GET",
+    headers: {
+      "Accept": "application/json",
+    },
+  });
 
   const text = await res.text();
 
@@ -40,21 +44,21 @@ async function apiGet(action, params) {
   return json.data;
 }
 
-// Simple POST: ?action=... with JSON body (no custom headers to avoid CORS preflight)
+// Simple POST: /api/app?action=... with JSON body
 async function apiPost(action, body) {
-  const url = `${APPS_SCRIPT_BASE}?action=${encodeURIComponent(action)}`;
-
-  let res;
-  try {
-    res = await fetch(url, {
-      method: "POST",
-      // IMPORTANT: no custom headers here, so the request is a "simple" POST
-      body: JSON.stringify(body || {}),
-    });
-  } catch (err) {
-    console.error("Network error calling backend (POST)", err);
-    throw new Error("Failed to reach backend (POST).");
+  const url = new URL("/api/app", window.location.origin);
+  if (action) {
+    url.searchParams.set("action", String(action));
   }
+
+  const res = await fetch(url.toString(), {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Accept": "application/json",
+    },
+    body: JSON.stringify(body || {}),
+  });
 
   const text = await res.text();
 

@@ -1,0 +1,512 @@
+// api/app.mjs
+// Vercel/Netlify serverless handler that emulates your old Apps Script actions.
+// Implemented actions (fully wired):
+//   - state
+//   - getsettings
+//   - addplate
+//   - updateplate
+//   - setplateactive
+//   - savemenu
+//
+// TODO (still need porting from code.gs):
+//   - generatemenu
+//   - applymenu
+//   - undomenu
+//   - exportmenujpgdata
+//   - eligiblemap
+//
+// For persistence of settings/menu, we use a simple key/value "State" sheet:
+//   Sheet name: State
+//   Columns: A = key, B = JSON string
+//
+// Keys used:
+//   - "settings" -> JSON of settings object
+//   - "menu"     -> JSON of latest menu
+//   - "undo"     -> JSON of undo snapshot (for future use)
+
+import { getSheetsClient, SPREADSHEET_ID } from "../lib/googleSheets.mjs";
+
+// Range constants
+const BANK_SHEET_NAME = "Bank";
+const BANK_RANGE = `${BANK_SHEET_NAME}!A2:N`; // Covers your Bank columns (A–N)
+const STATE_SHEET_NAME = "State"; // You'll need to create this sheet manually
+
+// Default settings copied from code.gs
+const DEFAULT_SETTINGS = {
+  days: 6,
+  slots: ["Breakfast", "Lunch A", "Lunch B", "Dinner", "Snack1", "Snack2"],
+
+  // Regular profile
+  allowMeatInLunchB: false,
+
+  // HIP profile
+  hipAllowMeatInLunchB: true,
+
+  // Per-meal rules
+  perMeal: {
+    breakfast: { cooldownWeeks: 4, rotateByBase: false, uniqueByBaseInWeek: true },
+    lunch: { cooldownWeeks: 5, rotateByBase: true, uniqueByBaseInWeek: true },
+    dinner: { cooldownWeeks: 6, rotateByBase: false, uniqueByBaseInWeek: true },
+    snack2: { cooldownWeeks: 3, rotateByBase: false, uniqueByBaseInWeek: true }
+  }
+};
+
+// === Helper: parse JSON body (Vercel-style) ===
+function getBody(req) {
+  return new Promise((resolve, reject) => {
+    let data = "";
+    req.on("data", chunk => {
+      data += chunk;
+    });
+    req.on("end", () => {
+      if (!data) {
+        resolve({});
+        return;
+      }
+      try {
+        const json = JSON.parse(data);
+        resolve(json);
+      } catch (err) {
+        reject(err);
+      }
+    });
+    req.on("error", err => reject(err));
+  });
+}
+
+// === Helper: load raw rows from Bank sheet and map to plate objects ===
+async function loadBankPlates(sheets) {
+  const resp = await sheets.spreadsheets.values.get({
+    spreadsheetId: SPREADSHEET_ID,
+    range: BANK_RANGE
+  });
+
+  const rows = resp.data.values || [];
+
+  // Bank columns per your HGMenuDataDev.xlsx:
+  // A Plate Name | B Base | C Family | D Protein | E Carb
+  // F Meal       | G HIPMeal | H Vegetarian | I Last Seen | J Occurrence
+  // K Cost Tier  | L Complexity | M Active
+  const plates = rows
+    .map(row => {
+      const name = row[0] || "";
+      if (!name) return null;
+
+      return {
+        name,
+        base: row[1] || "",
+        family: row[2] || "",
+        protein: row[3] || "",
+        carb: row[4] || "",
+        mealRegular: row[5] || "",
+        hipMeal: row[6] || "",
+        vegetarian: normalizeFlag(row[7], false),
+        lastSeen: row[8] || "",
+        occurrence: Number(row[9] || 0),
+        costTier: row[10] || "",
+        complexity: row[11] || "",
+        active:
+          row[12] === "" || row[12] === undefined
+            ? true
+            : normalizeFlag(row[12], true)
+      };
+    })
+    .filter(Boolean);
+
+  return { plates, rows };
+}
+
+// === Helper: flag normalization (like normalizeFlag_ in code.gs) ===
+function normalizeFlag(value, defaultValue) {
+  if (value === "" || value === null || value === undefined) return !!defaultValue;
+  const s = String(value).trim().toLowerCase();
+  if (["true", "yes", "y", "1"].includes(s)) return true;
+  if (["false", "no", "n", "0"].includes(s)) return false;
+  return !!defaultValue;
+}
+
+// === Helper: simple key/value state storage in "State" sheet ===
+async function loadStateMap(sheets) {
+  try {
+    const resp = await sheets.spreadsheets.values.get({
+      spreadsheetId: SPREADSHEET_ID,
+      range: `${STATE_SHEET_NAME}!A2:B`
+    });
+
+    const rows = resp.data.values || [];
+    const map = {};
+    rows.forEach(row => {
+      const key = row[0];
+      const val = row[1];
+      if (!key) return;
+      map[key] = val;
+    });
+    return map;
+  } catch (err) {
+    // If sheet doesn't exist or no data yet, just return empty map
+    console.warn("loadStateMap error (likely empty/absent State sheet):", err.message);
+    return {};
+  }
+}
+
+async function saveStateValue(sheets, key, obj) {
+  const json = JSON.stringify(obj || null);
+
+  // Read all rows to find existing key
+  const resp = await sheets.spreadsheets.values.get({
+    spreadsheetId: SPREADSHEET_ID,
+    range: `${STATE_SHEET_NAME}!A2:B`
+  }).catch(() => ({ data: { values: [] } }));
+
+  const rows = (resp.data && resp.data.values) || [];
+  let foundIndex = -1;
+
+  rows.forEach((row, idx) => {
+    if (row[0] === key) {
+      foundIndex = idx;
+    }
+  });
+
+  if (foundIndex >= 0) {
+    // Update existing row
+    const rowNumber = 2 + foundIndex;
+    await sheets.spreadsheets.values.update({
+      spreadsheetId: SPREADSHEET_ID,
+      range: `${STATE_SHEET_NAME}!A${rowNumber}:B${rowNumber}`,
+      valueInputOption: "RAW",
+      requestBody: {
+        values: [[key, json]]
+      }
+    });
+  } else {
+    // Append new row
+    await sheets.spreadsheets.values.append({
+      spreadsheetId: SPREADSHEET_ID,
+      range: `${STATE_SHEET_NAME}!A2:B`,
+      valueInputOption: "RAW",
+      requestBody: {
+        values: [[key, json]]
+      }
+    });
+  }
+}
+
+// === Helpers: settings & menu ===
+async function loadSettings(sheets) {
+  const stateMap = await loadStateMap(sheets);
+  const raw = stateMap["settings"];
+  if (!raw) return DEFAULT_SETTINGS;
+  try {
+    const parsed = JSON.parse(raw);
+    return {
+      ...DEFAULT_SETTINGS,
+      ...parsed,
+      perMeal: {
+        ...DEFAULT_SETTINGS.perMeal,
+        ...(parsed.perMeal || {})
+      }
+    };
+  } catch (e) {
+    console.warn("Invalid settings JSON in State sheet, using defaults:", e.message);
+    return DEFAULT_SETTINGS;
+  }
+}
+
+async function saveSettings(sheets, settings) {
+  const safe = {
+    ...DEFAULT_SETTINGS,
+    ...(settings || {}),
+    perMeal: {
+      ...DEFAULT_SETTINGS.perMeal,
+      ...((settings && settings.perMeal) || {})
+    }
+  };
+  await saveStateValue(sheets, "settings", safe);
+  return safe;
+}
+
+async function loadMenu(sheets) {
+  const stateMap = await loadStateMap(sheets);
+  const raw = stateMap["menu"];
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (e) {
+    console.warn("Invalid menu JSON in State sheet, returning empty:", e.message);
+    return [];
+  }
+}
+
+async function saveMenu(sheets, menu) {
+  const safeMenu = Array.isArray(menu) ? menu : [];
+  await saveStateValue(sheets, "menu", safeMenu);
+  return safeMenu;
+}
+
+// === getCurrentWeek_ equivalent (uses Bank.lastSeen) ===
+function computeCurrentWeekFromPlates(plates) {
+  let maxSeen = 0;
+  (plates || []).forEach(p => {
+    const w = Number(p.lastSeen) || 0;
+    if (w > maxSeen) maxSeen = w;
+  });
+  return maxSeen + 1;
+}
+
+// === Action handlers ===
+
+async function handleState(sheets) {
+  const { plates } = await loadBankPlates(sheets);
+  const settings = await loadSettings(sheets);
+  const menu = await loadMenu(sheets);
+  const currentWeek = computeCurrentWeekFromPlates(plates);
+
+  // Undo not yet implemented in Node backend
+  const hasUndo = false;
+
+  return { settings, plates, currentWeek, menu, hasUndo };
+}
+
+async function handleGetSettings(sheets) {
+  const settings = await loadSettings(sheets);
+  return settings;
+}
+
+async function handleSaveSettings(sheets, settings) {
+  const saved = await saveSettings(sheets, settings);
+  return saved;
+}
+
+async function handleAddPlate(sheets, plate) {
+  if (!plate || !plate.name || !plate.name.trim()) {
+    throw new Error("Plate name is required.");
+  }
+  if (!plate.meal && !plate.mealRegular) {
+    throw new Error("Meal type is required (Regular).");
+  }
+
+  const resp = await sheets.spreadsheets.values.get({
+    spreadsheetId: SPREADSHEET_ID,
+    range: BANK_RANGE
+  });
+
+  const rows = resp.data.values || [];
+
+  const vegetarian = !!(plate.vegetarian || plate.isVegetarian);
+  const mealRegular = plate.mealRegular || plate.meal || "";
+  const hipMeal = plate.hipMeal || "";
+
+  const newRow = [
+    plate.name || "",
+    plate.base || "",
+    plate.family || "",
+    plate.protein || "",
+    plate.carb || "",
+    mealRegular,
+    hipMeal,
+    vegetarian ? "TRUE" : "FALSE",
+    "", // Last Seen
+    "0", // Occurrence
+    plate.costTier || "",
+    plate.complexity || "",
+    "TRUE" // Active
+  ];
+
+  await sheets.spreadsheets.values.append({
+    spreadsheetId: SPREADSHEET_ID,
+    range: BANK_RANGE,
+    valueInputOption: "USER_ENTERED",
+    requestBody: {
+      values: [newRow]
+    }
+  });
+
+  return true;
+}
+
+async function handleSetPlateActive(sheets, name, isActive) {
+  if (!name) throw new Error("Plate name is required.");
+  const resp = await sheets.spreadsheets.values.get({
+    spreadsheetId: SPREADSHEET_ID,
+    range: BANK_RANGE
+  });
+
+  const rows = resp.data.values || [];
+  let updated = false;
+
+  const newRows = rows.map(row => {
+    if (row[0] === name) {
+      // Active is column M (index 12)
+      const newRow = [...row];
+      newRow[12] = isActive ? "TRUE" : "FALSE";
+      updated = true;
+      return newRow;
+    }
+    return row;
+  });
+
+  if (!updated) {
+    throw new Error(`Plate not found: ${name}`);
+  }
+
+  await sheets.spreadsheets.values.update({
+    spreadsheetId: SPREADSHEET_ID,
+    range: BANK_RANGE,
+    valueInputOption: "USER_ENTERED",
+    requestBody: {
+      values: newRows
+    }
+  });
+
+  return true;
+}
+
+async function handleUpdatePlate(sheets, plate) {
+  if (!plate || !plate.name) {
+    throw new Error("Plate name is required for update.");
+  }
+  const name = plate.name;
+
+  const resp = await sheets.spreadsheets.values.get({
+    spreadsheetId: SPREADSHEET_ID,
+    range: BANK_RANGE
+  });
+
+  const rows = resp.data.values || [];
+  let updated = false;
+
+  const newRows = rows.map(row => {
+    if (row[0] === name) {
+      const newRow = [...row];
+      newRow[1] = plate.base || row[1]; // Base
+      newRow[2] = plate.family || row[2]; // Family
+      newRow[3] = plate.protein || row[3]; // Protein
+      newRow[4] = plate.carb || row[4]; // Carb
+      newRow[5] = plate.mealRegular || plate.meal || row[5]; // Meal
+      newRow[6] = plate.hipMeal || row[6]; // HIPMeal
+      newRow[7] = (plate.vegetarian || plate.isVegetarian) ? "TRUE" : "FALSE"; // Vegetarian
+      newRow[10] = plate.costTier || row[10]; // Cost Tier
+      newRow[11] = plate.complexity || row[11]; // Complexity
+      newRow[12] = plate.active !== undefined ? (plate.active ? "TRUE" : "FALSE") : row[12]; // Active
+      updated = true;
+      return newRow;
+    }
+    return row;
+  });
+
+  if (!updated) {
+    throw new Error(`Plate not found: ${name}`);
+  }
+
+  await sheets.spreadsheets.values.update({
+    spreadsheetId: SPREADSHEET_ID,
+    range: BANK_RANGE,
+    valueInputOption: "USER_ENTERED",
+    requestBody: {
+      values: newRows
+    }
+  });
+
+  return true;
+}
+
+async function handleSaveMenu(sheets, menuFromUi) {
+  const menu = Array.isArray(menuFromUi) ? menuFromUi : [];
+  await saveMenu(sheets, menu);
+  return true;
+}
+
+// === MAIN HANDLER ===
+export default async function handler(req, res) {
+  // Basic CORS / headers
+  res.setHeader("Content-Type", "application/json");
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+
+  if (req.method === "OPTIONS") {
+    res.statusCode = 200;
+    res.end();
+    return;
+  }
+
+  const url = new URL(req.url, `http://${req.headers.host}`);
+  const action = (url.searchParams.get("action") || "").toLowerCase();
+
+  let payload = {};
+  if (req.method === "POST") {
+    try {
+      payload = await getBody(req);
+    } catch (err) {
+      res.statusCode = 400;
+      res.end(JSON.stringify({ ok: false, error: "Invalid JSON body." }));
+      return;
+    }
+  }
+
+  try {
+    const sheets = await getSheetsClient();
+    let data;
+
+    if (!action || action === "state") {
+      data = await handleState(sheets);
+    } else if (action === "getsettings") {
+      data = await handleGetSettings(sheets);
+    } else if (action === "savesettings") {
+      data = await handleSaveSettings(sheets, payload.settings || payload);
+    } else if (action === "addplate") {
+      data = await handleAddPlate(sheets, payload.plate || payload);
+    } else if (action === "updateplate") {
+      data = await handleUpdatePlate(sheets, payload.plate || payload);
+    } else if (action === "setplateactive") {
+      data = await handleSetPlateActive(
+        sheets,
+        payload.name,
+        payload.isActive ?? payload.active
+      );
+    } else if (action === "savemenu") {
+      data = await handleSaveMenu(sheets, payload.menu || []);
+    }
+
+    // === TODO actions to port from Apps Script ===
+    else if (action === "generatemenu") {
+      // Here you’ll move generateMenuServer(...) logic from code.gs into Node.
+      // For now, just echo back what the UI sent.
+      console.warn("generatemenu not yet implemented in Node backend; echoing menu.");
+      data = payload.menu || [];
+    } else if (action === "applymenu") {
+      // TODO: port applyMenuServer from code.gs to:
+      // - validate menu
+      // - update Bank.LastSeen and Occurrence
+      // - store undo snapshot in State sheet under key "undo"
+      console.warn("applymenu not yet implemented in Node backend.");
+      data = { applied: false, message: "applymenu not implemented yet" };
+    } else if (action === "undomenu") {
+      console.warn("undomenu not yet implemented in Node backend.");
+      data = { undone: false, message: "undomenu not implemented yet" };
+    } else if (action === "exportmenujpgdata") {
+      console.warn("exportmenujpgdata not yet implemented in Node backend.");
+      data = { dataUrl: "", message: "exportmenujpgdata not implemented yet" };
+    } else if (action === "eligiblemap") {
+      console.warn("eligiblemap not yet implemented in Node backend.");
+      data = { eligible: {} };
+    }
+
+    else {
+      throw new Error(`Unknown action: "${action}"`);
+    }
+
+    res.statusCode = 200;
+    res.end(JSON.stringify({ ok: true, data }));
+  } catch (err) {
+    console.error("API error:", err);
+    res.statusCode = 500;
+    res.end(
+      JSON.stringify({
+        ok: false,
+        error: err && err.message ? err.message : String(err)
+      })
+    );
+  }
+}
