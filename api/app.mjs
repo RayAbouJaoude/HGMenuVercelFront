@@ -262,10 +262,42 @@ async function handleState(sheets) {
   const menu = await loadMenu(sheets);
   const currentWeek = computeCurrentWeekFromPlates(plates);
 
-  // Undo not yet implemented in Node backend
-  const hasUndo = false;
+  // Determine whether an undo snapshot exists in the State sheet.
+  let hasUndo = false;
+  try {
+    const stateMap = await loadStateMap(sheets);
+    const rawUndo = stateMap["undo"];
+    if (rawUndo) {
+      try {
+        const undo = JSON.parse(rawUndo);
+        if (
+          undo &&
+          typeof undo === "object" &&
+          undo.plates &&
+          Object.keys(undo.plates).length > 0
+        ) {
+          hasUndo = true;
+        }
+      } catch (e) {
+        console.warn("Invalid undo JSON in State sheet, ignoring:", e.message);
+      }
+    }
+  } catch (e) {
+    console.warn("Error while checking undo state:", e.message);
+  }
 
   return { settings, plates, currentWeek, menu, hasUndo };
+}
+
+async function handleClearMenu(sheets) {
+  // Clear the stored menu and also clear undo for safety
+  await saveMenu(sheets, []);
+  try {
+    await saveStateValue(sheets, "undo", null);
+  } catch (e) {
+    console.warn("Could not clear undo state:", e.message);
+  }
+  return true;
 }
 
 async function handleGetSettings(sheets) {
@@ -417,6 +449,200 @@ async function handleSaveMenu(sheets, menuFromUi) {
   return true;
 }
 
+async function handleApplyMenu(sheets, menuFromUi) {
+  const menu = Array.isArray(menuFromUi) ? menuFromUi : [];
+  if (!menu.length) {
+    throw new Error("Menu is empty; nothing to apply.");
+  }
+
+  const { plates, rows } = await loadBankPlates(sheets);
+  if (!plates.length || !rows.length) {
+    throw new Error("No plates found in Bank sheet.");
+  }
+
+  // Week number we are applying *now*
+  const weekToApply = computeCurrentWeekFromPlates(plates);
+
+  // Map plate name -> row index + current history
+  const plateRowInfo = new Map();
+  rows.forEach((row, idx) => {
+    const name = row[0];
+    if (!name) return;
+    if (!plateRowInfo.has(name)) {
+      const lastSeen = row[8] || "";
+      const occurrence = Number(row[9] || 0);
+      plateRowInfo.set(name, { rowIndex: idx, lastSeen, occurrence });
+    }
+  });
+
+  // Unique plate names used by this menu (REG + HIP, non-off days)
+  const usedNames = new Set();
+  menu.forEach((row) => {
+    if (!row || row.isOff) return;
+    if (row.regularPlateName) usedNames.add(row.regularPlateName);
+    if (row.hipPlateName) usedNames.add(row.hipPlateName);
+  });
+
+  if (!usedNames.size) {
+    throw new Error("No plates selected in this menu.");
+  }
+
+  const newRows = rows.map((row) => [...row]);
+  const undoPlates = {};
+  let updatedCount = 0;
+
+  for (const name of usedNames) {
+    const info = plateRowInfo.get(name);
+    if (!info) {
+      console.warn(`applymenu: plate not found in Bank: "${name}", skipping.`);
+      continue;
+    }
+
+    const { rowIndex, lastSeen, occurrence } = info;
+    const row = newRows[rowIndex];
+
+    // Ensure A–M (13 columns)
+    while (row.length < 13) row.push("");
+
+    const prevOccurrence = Number(occurrence || 0);
+
+    // Save previous history for undo
+    undoPlates[name] = {
+      lastSeen: lastSeen || "",
+      occurrence: prevOccurrence,
+    };
+
+    // Update history
+    row[8] = String(weekToApply);           // Last Seen (I)
+    row[9] = String(prevOccurrence + 1);    // Occurrence (J)
+
+    updatedCount++;
+  }
+
+  if (!updatedCount) {
+    throw new Error("None of the plates in this menu exist in the Bank sheet.");
+  }
+
+  // Write updated Bank rows
+  await sheets.spreadsheets.values.update({
+    spreadsheetId: SPREADSHEET_ID,
+    range: BANK_RANGE,
+    valueInputOption: "USER_ENTERED",
+    requestBody: { values: newRows },
+  });
+
+  // Store undo snapshot and the menu we just applied
+  const undoSnapshot = {
+    appliedAt: new Date().toISOString(),
+    appliedWeek: weekToApply,
+    plates: undoPlates,
+  };
+  await saveStateValue(sheets, "undo", undoSnapshot);
+  await saveMenu(sheets, menu);
+
+  return {
+    // This is the week we just applied (what the UI displays in the toast).
+    currentWeek: weekToApply,
+    updatedCount,
+  };
+}
+
+async function handleUndoMenu(sheets) {
+  // Load undo snapshot
+  const stateMap = await loadStateMap(sheets);
+  const rawUndo = stateMap["undo"];
+  if (!rawUndo) {
+    throw new Error("No undo information stored. Apply a menu first.");
+  }
+
+  let undo;
+  try {
+    undo = JSON.parse(rawUndo);
+  } catch (e) {
+    console.warn("Invalid undo JSON in State sheet:", e.message);
+    throw new Error("Stored undo information is invalid; cannot undo.");
+  }
+
+  const plateSnapshots = (undo && undo.plates) || null;
+  if (!plateSnapshots || typeof plateSnapshots !== "object") {
+    throw new Error("Undo snapshot has no plate information.");
+  }
+
+  const { plates, rows } = await loadBankPlates(sheets);
+  if (!plates.length || !rows.length) {
+    throw new Error("Bank sheet is empty; nothing to undo.");
+  }
+
+  // Map plate name -> row index
+  const nameToRowIndex = new Map();
+  rows.forEach((row, idx) => {
+    const name = row[0];
+    if (!name) return;
+    if (!nameToRowIndex.has(name)) {
+      nameToRowIndex.set(name, idx);
+    }
+  });
+
+  const newRows = rows.map((row) => [...row]);
+  let restoredCount = 0;
+
+  Object.entries(plateSnapshots).forEach(([name, snap]) => {
+    const rowIndex = nameToRowIndex.get(name);
+    if (rowIndex === undefined) {
+      console.warn(`undomenu: plate not found in Bank: "${name}", skipping.`);
+      return;
+    }
+
+    const row = newRows[rowIndex];
+    while (row.length < 13) row.push("");
+
+    const prevLastSeen =
+      snap && snap.lastSeen !== undefined && snap.lastSeen !== null
+        ? String(snap.lastSeen)
+        : "";
+    const prevOccurrence =
+      snap && snap.occurrence !== undefined && snap.occurrence !== null
+        ? String(snap.occurrence)
+        : row[9] || "";
+
+    row[8] = prevLastSeen;   // Last Seen
+    row[9] = prevOccurrence; // Occurrence
+    restoredCount++;
+  });
+
+  if (!restoredCount) {
+    // Snapshot is useless; clear it to avoid user confusion.
+    await saveStateValue(sheets, "undo", null);
+    throw new Error("Undo snapshot did not match any plates in the Bank sheet.");
+  }
+
+  // Write reverted Bank rows
+  await sheets.spreadsheets.values.update({
+    spreadsheetId: SPREADSHEET_ID,
+    range: BANK_RANGE,
+    valueInputOption: "USER_ENTERED",
+    requestBody: { values: newRows },
+  });
+
+  // Clear undo so it’s single-use
+  await saveStateValue(sheets, "undo", null);
+
+  // Recompute currentWeek the same way handleState does
+  const { plates: updatedPlates } = await loadBankPlates(sheets);
+  const currentWeek = computeCurrentWeekFromPlates(updatedPlates);
+
+  return {
+    restoredCount,
+    currentWeek,
+  };
+}
+
+// Clear just clears the stored menu JSON; it does NOT touch history or undo.
+async function handleClearMenu(sheets) {
+  await saveMenu(sheets, []);
+  return true;
+}
+
 // === MAIN HANDLER ===
 export default async function handler(req, res) {
   // Basic CORS / headers
@@ -460,31 +686,22 @@ export default async function handler(req, res) {
     } else if (action === "updateplate") {
       data = await handleUpdatePlate(sheets, payload.plate || payload);
     } else if (action === "setplateactive") {
-      data = await handleSetPlateActive(
-        sheets,
-        payload.name,
-        payload.isActive ?? payload.active
-      );
+      data = await handleSetPlateActive(sheets, payload.name, payload.isActive);
     } else if (action === "savemenu") {
       data = await handleSaveMenu(sheets, payload.menu || []);
+    } else if (action === "clearmenu") {
+      data = await handleClearMenu(sheets);
     }
 
-    // === TODO actions to port from Apps Script ===
+    // === Still-to-port actions from Apps Script ===
     else if (action === "generatemenu") {
-      // Here you’ll move generateMenuServer(...) logic from code.gs into Node.
       // For now, just echo back what the UI sent.
       console.warn("generatemenu not yet implemented in Node backend; echoing menu.");
       data = payload.menu || [];
     } else if (action === "applymenu") {
-      // TODO: port applyMenuServer from code.gs to:
-      // - validate menu
-      // - update Bank.LastSeen and Occurrence
-      // - store undo snapshot in State sheet under key "undo"
-      console.warn("applymenu not yet implemented in Node backend.");
-      data = { applied: false, message: "applymenu not implemented yet" };
+      data = await handleApplyMenu(sheets, payload.menu || []);
     } else if (action === "undomenu") {
-      console.warn("undomenu not yet implemented in Node backend.");
-      data = { undone: false, message: "undomenu not implemented yet" };
+      data = await handleUndoMenu(sheets);
     } else if (action === "exportmenujpgdata") {
       console.warn("exportmenujpgdata not yet implemented in Node backend.");
       data = { dataUrl: "", message: "exportmenujpgdata not implemented yet" };
@@ -492,7 +709,6 @@ export default async function handler(req, res) {
       console.warn("eligiblemap not yet implemented in Node backend.");
       data = { eligible: {} };
     }
-
     else {
       throw new Error(`Unknown action: "${action}"`);
     }
