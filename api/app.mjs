@@ -10,11 +10,9 @@
 //
 // TODO (still need porting from code.gs):
 //   - generatemenu
-//   - applymenu
-//   - undomenu
 //   - exportmenujpgdata
 //   - eligiblemap
-//
+
 // For persistence of settings/menu, we use a simple key/value "State" sheet:
 //   Sheet name: State
 //   Columns: A = key, B = JSON string
@@ -22,7 +20,7 @@
 // Keys used:
 //   - "settings" -> JSON of settings object
 //   - "menu"     -> JSON of latest menu
-//   - "undo"     -> JSON of undo snapshot (for future use)
+//   - "undo"     -> JSON of undo snapshot
 
 import { getSheetsClient, SPREADSHEET_ID } from "../lib/googleSheets.mjs";
 
@@ -44,37 +42,15 @@ const DEFAULT_SETTINGS = {
 
   // Per-meal rules
   perMeal: {
-    breakfast: { cooldownWeeks: 4, rotateByBase: false, uniqueByBaseInWeek: true },
-    lunch: { cooldownWeeks: 5, rotateByBase: true, uniqueByBaseInWeek: true },
-    dinner: { cooldownWeeks: 6, rotateByBase: false, uniqueByBaseInWeek: true },
-    snack2: { cooldownWeeks: 3, rotateByBase: false, uniqueByBaseInWeek: true }
+    breakfast: { cooldownWeeks: 4, rotateByBase: true, uniqueByBaseInWeek: true },
+    lunchA: { cooldownWeeks: 4, rotateByBase: true, uniqueByBaseInWeek: true },
+    lunchB: { cooldownWeeks: 4, rotateByBase: true, uniqueByBaseInWeek: true },
+    dinner: { cooldownWeeks: 4, rotateByBase: true, uniqueByBaseInWeek: true },
+    snack2: { cooldownWeeks: 4, rotateByBase: true, uniqueByBaseInWeek: true }
   }
 };
 
-// === Helper: parse JSON body (Vercel-style) ===
-function getBody(req) {
-  return new Promise((resolve, reject) => {
-    let data = "";
-    req.on("data", chunk => {
-      data += chunk;
-    });
-    req.on("end", () => {
-      if (!data) {
-        resolve({});
-        return;
-      }
-      try {
-        const json = JSON.parse(data);
-        resolve(json);
-      } catch (err) {
-        reject(err);
-      }
-    });
-    req.on("error", err => reject(err));
-  });
-}
-
-// === Helper: load raw rows from Bank sheet and map to plate objects ===
+// === Helper: load all plates from Bank sheet ===
 async function loadBankPlates(sheets) {
   const resp = await sheets.spreadsheets.values.get({
     spreadsheetId: SPREADSHEET_ID,
@@ -125,6 +101,16 @@ function normalizeFlag(value, defaultValue) {
   return !!defaultValue;
 }
 
+// === Helper: compute current week index based on Last Seen ===
+function computeCurrentWeekFromPlates(plates) {
+  let maxWeek = 0;
+  plates.forEach(p => {
+    const w = Number(p.lastSeen || 0);
+    if (!Number.isNaN(w) && w > maxWeek) maxWeek = w;
+  });
+  return maxWeek + 1;
+}
+
 // === Helper: simple key/value state storage in "State" sheet ===
 async function loadStateMap(sheets) {
   try {
@@ -144,7 +130,10 @@ async function loadStateMap(sheets) {
     return map;
   } catch (err) {
     // If sheet doesn't exist or no data yet, just return empty map
-    console.warn("loadStateMap error (likely empty/absent State sheet):", err.message);
+    console.warn(
+      "loadStateMap error (likely empty/absent State sheet):",
+      err.message
+    );
     return {};
   }
 }
@@ -198,31 +187,16 @@ async function loadSettings(sheets) {
   if (!raw) return DEFAULT_SETTINGS;
   try {
     const parsed = JSON.parse(raw);
-    return {
-      ...DEFAULT_SETTINGS,
-      ...parsed,
-      perMeal: {
-        ...DEFAULT_SETTINGS.perMeal,
-        ...(parsed.perMeal || {})
-      }
-    };
-  } catch (e) {
-    console.warn("Invalid settings JSON in State sheet, using defaults:", e.message);
+    return { ...DEFAULT_SETTINGS, ...parsed };
+  } catch (err) {
+    console.warn("Invalid settings JSON, using defaults:", err.message);
     return DEFAULT_SETTINGS;
   }
 }
 
 async function saveSettings(sheets, settings) {
-  const safe = {
-    ...DEFAULT_SETTINGS,
-    ...(settings || {}),
-    perMeal: {
-      ...DEFAULT_SETTINGS.perMeal,
-      ...((settings && settings.perMeal) || {})
-    }
-  };
-  await saveStateValue(sheets, "settings", safe);
-  return safe;
+  await saveStateValue(sheets, "settings", settings || DEFAULT_SETTINGS);
+  return true;
 }
 
 async function loadMenu(sheets) {
@@ -232,30 +206,18 @@ async function loadMenu(sheets) {
   try {
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
-  } catch (e) {
-    console.warn("Invalid menu JSON in State sheet, returning empty:", e.message);
+  } catch (err) {
+    console.warn("Invalid menu JSON, ignoring:", err.message);
     return [];
   }
 }
 
 async function saveMenu(sheets, menu) {
-  const safeMenu = Array.isArray(menu) ? menu : [];
-  await saveStateValue(sheets, "menu", safeMenu);
-  return safeMenu;
+  await saveStateValue(sheets, "menu", menu || []);
+  return true;
 }
 
-// === getCurrentWeek_ equivalent (uses Bank.lastSeen) ===
-function computeCurrentWeekFromPlates(plates) {
-  let maxSeen = 0;
-  (plates || []).forEach(p => {
-    const w = Number(p.lastSeen) || 0;
-    if (w > maxSeen) maxSeen = w;
-  });
-  return maxSeen + 1;
-}
-
-// === Action handlers ===
-
+// === STATE HANDLER (used by front-end) ===
 async function handleState(sheets) {
   const { plates } = await loadBankPlates(sheets);
   const settings = await loadSettings(sheets);
@@ -289,61 +251,50 @@ async function handleState(sheets) {
   return { settings, plates, currentWeek, menu, hasUndo };
 }
 
-
-async function handleClearMenu(sheets) {
-  // Clear the stored menu and also clear undo for safety
-  await saveMenu(sheets, []);
-  try {
-    await saveStateValue(sheets, "undo", null);
-  } catch (e) {
-    console.warn("Could not clear undo state:", e.message);
-  }
-  return true;
-}
-
 async function handleGetSettings(sheets) {
   const settings = await loadSettings(sheets);
   return settings;
 }
 
 async function handleSaveSettings(sheets, settings) {
-  const saved = await saveSettings(sheets, settings);
-  return saved;
+  await saveSettings(sheets, settings);
+  return true;
 }
 
+// === PLATE HANDLERS ===
 async function handleAddPlate(sheets, plate) {
-  if (!plate || !plate.name || !plate.name.trim()) {
-    throw new Error("Plate name is required.");
-  }
-  if (!plate.meal && !plate.mealRegular) {
-    throw new Error("Meal type is required (Regular).");
-  }
-
-  const resp = await sheets.spreadsheets.values.get({
-    spreadsheetId: SPREADSHEET_ID,
-    range: BANK_RANGE
-  });
-
-  const rows = resp.data.values || [];
-
-  const vegetarian = !!(plate.vegetarian || plate.isVegetarian);
-  const mealRegular = plate.mealRegular || plate.meal || "";
-  const hipMeal = plate.hipMeal || "";
-
-  const newRow = [
-    plate.name || "",
-    plate.base || "",
-    plate.family || "",
-    plate.protein || "",
-    plate.carb || "",
+  const {
+    name,
+    base,
+    family,
+    protein,
+    carb,
     mealRegular,
     hipMeal,
+    vegetarian,
+    costTier,
+    complexity,
+    active
+  } = plate;
+
+  if (!name) {
+    throw new Error("Plate name is required");
+  }
+
+  const row = [
+    name,
+    base || "",
+    family || "",
+    protein || "",
+    carb || "",
+    mealRegular || "",
+    hipMeal || "",
     vegetarian ? "TRUE" : "FALSE",
-    "", // Last Seen
-    "0", // Occurrence
-    plate.costTier || "",
-    plate.complexity || "",
-    "TRUE" // Active
+    "", // Last Seen initially empty
+    0, // Occurrence initially 0
+    costTier || "",
+    complexity || "",
+    active === false ? "FALSE" : "TRUE"
   ];
 
   await sheets.spreadsheets.values.append({
@@ -351,44 +302,7 @@ async function handleAddPlate(sheets, plate) {
     range: BANK_RANGE,
     valueInputOption: "USER_ENTERED",
     requestBody: {
-      values: [newRow]
-    }
-  });
-
-  return true;
-}
-
-async function handleSetPlateActive(sheets, name, isActive) {
-  if (!name) throw new Error("Plate name is required.");
-  const resp = await sheets.spreadsheets.values.get({
-    spreadsheetId: SPREADSHEET_ID,
-    range: BANK_RANGE
-  });
-
-  const rows = resp.data.values || [];
-  let updated = false;
-
-  const newRows = rows.map(row => {
-    if (row[0] === name) {
-      // Active is column M (index 12)
-      const newRow = [...row];
-      newRow[12] = isActive ? "TRUE" : "FALSE";
-      updated = true;
-      return newRow;
-    }
-    return row;
-  });
-
-  if (!updated) {
-    throw new Error(`Plate not found: ${name}`);
-  }
-
-  await sheets.spreadsheets.values.update({
-    spreadsheetId: SPREADSHEET_ID,
-    range: BANK_RANGE,
-    valueInputOption: "USER_ENTERED",
-    requestBody: {
-      values: newRows
+      values: [row]
     }
   });
 
@@ -396,60 +310,103 @@ async function handleSetPlateActive(sheets, name, isActive) {
 }
 
 async function handleUpdatePlate(sheets, plate) {
-  if (!plate || !plate.name) {
-    throw new Error("Plate name is required for update.");
-  }
-  const name = plate.name;
+  const {
+    name,
+    base,
+    family,
+    protein,
+    carb,
+    mealRegular,
+    hipMeal,
+    vegetarian,
+    costTier,
+    complexity,
+    active
+  } = plate;
 
-  const resp = await sheets.spreadsheets.values.get({
-    spreadsheetId: SPREADSHEET_ID,
-    range: BANK_RANGE
-  });
+  if (!name) throw new Error("Plate name is required for update");
 
-  const rows = resp.data.values || [];
-  let updated = false;
+  const { rows } = await loadBankPlates(sheets);
 
-  const newRows = rows.map(row => {
-    if (row[0] === name) {
-      const newRow = [...row];
-      newRow[1] = plate.base || row[1]; // Base
-      newRow[2] = plate.family || row[2]; // Family
-      newRow[3] = plate.protein || row[3]; // Protein
-      newRow[4] = plate.carb || row[4]; // Carb
-      newRow[5] = plate.mealRegular || plate.meal || row[5]; // Meal
-      newRow[6] = plate.hipMeal || row[6]; // HIPMeal
-      newRow[7] = (plate.vegetarian || plate.isVegetarian) ? "TRUE" : "FALSE"; // Vegetarian
-      newRow[10] = plate.costTier || row[10]; // Cost Tier
-      newRow[11] = plate.complexity || row[11]; // Complexity
-      newRow[12] = plate.active !== undefined ? (plate.active ? "TRUE" : "FALSE") : row[12]; // Active
-      updated = true;
-      return newRow;
+  let rowIndex = -1;
+  rows.forEach((row, idx) => {
+    if (row[0] === name && rowIndex === -1) {
+      rowIndex = idx;
     }
-    return row;
   });
 
-  if (!updated) {
-    throw new Error(`Plate not found: ${name}`);
+  if (rowIndex === -1) {
+    throw new Error(`Plate "${name}" not found in Bank sheet`);
   }
+
+  const row = rows[rowIndex];
+
+  row[1] = base || "";
+  row[2] = family || "";
+  row[3] = protein || "";
+  row[4] = carb || "";
+  row[5] = mealRegular || "";
+  row[6] = hipMeal || "";
+  row[7] = vegetarian ? "TRUE" : "FALSE";
+  row[10] = costTier || "";
+  row[11] = complexity || "";
+  row[12] = active === false ? "FALSE" : "TRUE";
+
+  const rowNumber = 2 + rowIndex;
 
   await sheets.spreadsheets.values.update({
     spreadsheetId: SPREADSHEET_ID,
-    range: BANK_RANGE,
+    range: `${BANK_SHEET_NAME}!A${rowNumber}:N${rowNumber}`,
     valueInputOption: "USER_ENTERED",
     requestBody: {
-      values: newRows
+      values: [row]
     }
   });
 
   return true;
 }
 
+async function handleSetPlateActive(sheets, name, isActive) {
+  if (!name) throw new Error("Plate name is required for setplateactive");
+
+  const { rows } = await loadBankPlates(sheets);
+
+  let rowIndex = -1;
+  rows.forEach((row, idx) => {
+    if (row[0] === name && rowIndex === -1) {
+      rowIndex = idx;
+    }
+  });
+
+  if (rowIndex === -1) {
+    throw new Error(`Plate "${name}" not found in Bank sheet`);
+  }
+
+  const row = rows[rowIndex];
+  row[12] = isActive === false ? "FALSE" : "TRUE";
+
+  const rowNumber = 2 + rowIndex;
+
+  await sheets.spreadsheets.values.update({
+    spreadsheetId: SPREADSHEET_ID,
+    range: `${BANK_SHEET_NAME}!A${rowNumber}:N${rowNumber}`,
+    valueInputOption: "USER_ENTERED",
+    requestBody: {
+      values: [row]
+    }
+  });
+
+  return true;
+}
+
+// Save menu from UI
 async function handleSaveMenu(sheets, menuFromUi) {
   const menu = Array.isArray(menuFromUi) ? menuFromUi : [];
   await saveMenu(sheets, menu);
   return true;
 }
 
+// Apply menu: update Last Seen / Occurrence and store undo snapshot
 async function handleApplyMenu(sheets, menuFromUi) {
   const menu = Array.isArray(menuFromUi) ? menuFromUi : [];
   if (!menu.length) {
@@ -478,7 +435,7 @@ async function handleApplyMenu(sheets, menuFromUi) {
 
   // Unique plate names used by this menu (REG + HIP, non-off days)
   const usedNames = new Set();
-  menu.forEach((row) => {
+  menu.forEach(row => {
     if (!row || row.isOff) return;
     if (row.regularPlateName) usedNames.add(row.regularPlateName);
     if (row.hipPlateName) usedNames.add(row.hipPlateName);
@@ -488,7 +445,7 @@ async function handleApplyMenu(sheets, menuFromUi) {
     throw new Error("No plates selected in this menu.");
   }
 
-  const newRows = rows.map((row) => [...row]);
+  const newRows = rows.map(row => [...row]);
   const undoPlates = {};
   let updatedCount = 0;
 
@@ -502,7 +459,7 @@ async function handleApplyMenu(sheets, menuFromUi) {
     const { rowIndex, lastSeen, occurrence } = info;
     const row = newRows[rowIndex];
 
-    // Ensure A–M (13 columns)
+    // Ensure A–N (13 columns)
     while (row.length < 13) row.push("");
 
     const prevOccurrence = Number(occurrence || 0);
@@ -510,12 +467,12 @@ async function handleApplyMenu(sheets, menuFromUi) {
     // Save previous history for undo
     undoPlates[name] = {
       lastSeen: lastSeen || "",
-      occurrence: prevOccurrence,
+      occurrence: prevOccurrence
     };
 
     // Update history
-    row[8] = String(weekToApply);           // Last Seen (I)
-    row[9] = String(prevOccurrence + 1);    // Occurrence (J)
+    row[8] = String(weekToApply); // Last Seen (I)
+    row[9] = String(prevOccurrence + 1); // Occurrence (J)
 
     updatedCount++;
   }
@@ -529,24 +486,25 @@ async function handleApplyMenu(sheets, menuFromUi) {
     spreadsheetId: SPREADSHEET_ID,
     range: BANK_RANGE,
     valueInputOption: "USER_ENTERED",
-    requestBody: { values: newRows },
+    requestBody: { values: newRows }
   });
 
   // Store undo snapshot and the menu we just applied
   const undoSnapshot = {
     appliedAt: new Date().toISOString(),
     appliedWeek: weekToApply,
-    plates: undoPlates,
+    plates: undoPlates
   };
   await saveStateValue(sheets, "undo", undoSnapshot);
   await saveMenu(sheets, menu);
 
   return {
     currentWeek: weekToApply,
-    updatedCount,
+    updatedCount
   };
 }
 
+// Undo menu: restore Last Seen / Occurrence from snapshot
 async function handleUndoMenu(sheets) {
   // Load undo snapshot
   const stateMap = await loadStateMap(sheets);
@@ -583,7 +541,7 @@ async function handleUndoMenu(sheets) {
     }
   });
 
-  const newRows = rows.map((row) => [...row]);
+  const newRows = rows.map(row => [...row]);
   let restoredCount = 0;
 
   Object.entries(plateSnapshots).forEach(([name, snap]) => {
@@ -605,7 +563,7 @@ async function handleUndoMenu(sheets) {
         ? String(snap.occurrence)
         : row[9] || "";
 
-    row[8] = prevLastSeen;   // Last Seen
+    row[8] = prevLastSeen; // Last Seen
     row[9] = prevOccurrence; // Occurrence
     restoredCount++;
   });
@@ -621,7 +579,7 @@ async function handleUndoMenu(sheets) {
     spreadsheetId: SPREADSHEET_ID,
     range: BANK_RANGE,
     valueInputOption: "USER_ENTERED",
-    requestBody: { values: newRows },
+    requestBody: { values: newRows }
   });
 
   // Clear undo so it’s single-use
@@ -633,7 +591,7 @@ async function handleUndoMenu(sheets) {
 
   return {
     restoredCount,
-    currentWeek,
+    currentWeek
   };
 }
 
@@ -657,22 +615,14 @@ export default async function handler(req, res) {
     return;
   }
 
-  const url = new URL(req.url, `http://${req.headers.host}`);
-  const action = (url.searchParams.get("action") || "").toLowerCase();
-
-  let payload = {};
-  if (req.method === "POST") {
-    try {
-      payload = await getBody(req);
-    } catch (err) {
-      res.statusCode = 400;
-      res.end(JSON.stringify({ ok: false, error: "Invalid JSON body." }));
-      return;
-    }
-  }
+  const sheets = await getSheetsClient();
 
   try {
-    const sheets = await getSheetsClient();
+    const url = new URL(req.url, "http://dummy-base");
+    const action = url.searchParams.get("action");
+    const payload =
+      req.method === "POST" ? JSON.parse(req.body || "{}") : {};
+
     let data;
 
     if (!action || action === "state") {
@@ -697,24 +647,26 @@ export default async function handler(req, res) {
       data = await handleClearMenu(sheets);
     }
 
-    // === Actions still partially ported from Apps Script ===
+    // === Actions still to port/extend from Apps Script ===
     else if (action === "generatemenu") {
       // For now, just echo back what the UI sent.
-      console.warn("generatemenu not yet implemented in Node backend; echoing menu.");
+      console.warn(
+        "generatemenu not yet implemented in Node backend; echoing menu."
+      );
       data = payload.menu || [];
     } else if (action === "applymenu") {
       data = await handleApplyMenu(sheets, payload.menu || []);
     } else if (action === "undomenu") {
       data = await handleUndoMenu(sheets);
     } else if (action === "exportmenujpgdata") {
-      console.warn("exportmenujpgdata not yet implemented in Node backend.");
+      console.warn(
+        "exportmenujpgdata not yet implemented in Node backend."
+      );
       data = { dataUrl: "", message: "exportmenujpgdata not implemented yet" };
     } else if (action === "eligiblemap") {
       console.warn("eligiblemap not yet implemented in Node backend.");
       data = { eligible: {} };
-    }
-
-    else {
+    } else {
       throw new Error(`Unknown action: "${action}"`);
     }
 
