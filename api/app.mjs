@@ -627,9 +627,9 @@ export default async function handler(req, res) {
 
     if (!action || action === "state") {
       data = await handleState(sheets);
-    } else if (action === "getsettings") {
+    } else if (action === "getsettings" || action === "getSettings") {
       data = await handleGetSettings(sheets);
-    } else if (action === "savesettings") {
+    } else if (action === "savesettings" || action === "saveSettings") {
       data = await handleSaveSettings(sheets, payload.settings || payload);
     } else if (action === "addplate") {
       data = await handleAddPlate(sheets, payload.plate || payload);
