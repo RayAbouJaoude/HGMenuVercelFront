@@ -262,29 +262,9 @@ async function handleState(sheets) {
   const menu = await loadMenu(sheets);
   const currentWeek = computeCurrentWeekFromPlates(plates);
 
-  // Determine whether an undo snapshot exists in the State sheet.
-  let hasUndo = false;
-  try {
-    const stateMap = await loadStateMap(sheets);
-    const rawUndo = stateMap["undo"];
-    if (rawUndo) {
-      try {
-        const undo = JSON.parse(rawUndo);
-        if (
-          undo &&
-          typeof undo === "object" &&
-          undo.plates &&
-          Object.keys(undo.plates).length > 0
-        ) {
-          hasUndo = true;
-        }
-      } catch (e) {
-        console.warn("Invalid undo JSON in State sheet, ignoring:", e.message);
-      }
-    }
-  } catch (e) {
-    console.warn("Error while checking undo state:", e.message);
-  }
+  const stateMap = await loadStateMap(sheets);
+  const rawUndo = stateMap["undo"];
+  const hasUndo = !!rawUndo && rawUndo !== "null";
 
   return { settings, plates, currentWeek, menu, hasUndo };
 }
@@ -715,14 +695,15 @@ export default async function handler(req, res) {
 
     res.statusCode = 200;
     res.end(JSON.stringify({ ok: true, data }));
-  } catch (err) {
-    console.error("API error:", err);
-    res.statusCode = 500;
-    res.end(
-      JSON.stringify({
-        ok: false,
-        error: err && err.message ? err.message : String(err)
-      })
-    );
-  }
+} catch (err) {
+  console.error("API error:", err);
+  res.statusCode = 500;
+  res.end(
+    JSON.stringify({
+      ok: false,
+      error: err && err.message ? err.message : String(err),
+    })
+  );
+}
+
 }
