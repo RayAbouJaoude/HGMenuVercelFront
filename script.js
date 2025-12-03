@@ -228,20 +228,20 @@ function getEligibleOptions(profile, dayIndex, slot) {
 
 function generateMenuLocally() {
   if (!appState) {
-    return (appState && appState.menu) || [];
+    return [];
   }
 
   const settings = appState.settings || {};
   const days = Number(settings.days) || 6;
   const slots =
-    (settings.slots && Array.isArray(settings.slots) && settings.slots.length)
+    (Array.isArray(settings.slots) && settings.slots.length)
       ? settings.slots
       : getSlotsOrder();
 
   const currentWeek = Number(appState.currentWeek) || 0;
   const allPlates = appState.plates || [];
 
-  // Make sure platesREG/HIP, history maps, and plateByName are ready
+  // Ensure derived plate sets and history maps are available
   initializeDerivedState();
 
   const platesREG =
@@ -279,7 +279,8 @@ function generateMenuLocally() {
     });
   }
 
-  // Temporarily point appState.menu to this working menu
+  // Temporarily point appState.menu to this working menu so eligibility
+  // logic sees already-picked plates as we fill it.
   const originalMenu = appState.menu;
   appState.menu = workingMenu;
 
@@ -292,7 +293,7 @@ function generateMenuLocally() {
 
       // REG profile
       if (!row.regularPlateName) {
-        const regList = buildEligibleListForSlot_(
+        const regEligible = buildEligibleListForSlot_(
           workingMenu,
           platesREG,
           settings,
@@ -302,15 +303,15 @@ function generateMenuLocally() {
           currentWeek,
           historyMapsREG
         );
-        if (Array.isArray(regList) && regList.length) {
-          const idx = Math.floor(Math.random() * regList.length);
-          row.regularPlateName = regList[idx].name;
+        if (Array.isArray(regEligible) && regEligible.length) {
+          const idx = Math.floor(Math.random() * regEligible.length);
+          row.regularPlateName = regEligible[idx].name;
         }
       }
 
       // HIP profile
       if (!row.hipPlateName) {
-        const hipList = buildEligibleListForSlot_(
+        const hipEligible = buildEligibleListForSlot_(
           workingMenu,
           platesHIP,
           settings,
@@ -320,16 +321,15 @@ function generateMenuLocally() {
           currentWeek,
           historyMapsHIP
         );
-        if (Array.isArray(hipList) && hipList.length) {
-          const idx = Math.floor(Math.random() * hipList.length);
-          row.hipPlateName = hipList[idx].name;
+        if (Array.isArray(hipEligible) && hipEligible.length) {
+          const idx = Math.floor(Math.random() * hipEligible.length);
+          row.hipPlateName = hipEligible[idx].name;
         }
       }
     }
 
     return workingMenu;
   } finally {
-    // Restore original reference
     appState.menu = originalMenu;
   }
 }
