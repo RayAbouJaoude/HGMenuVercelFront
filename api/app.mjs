@@ -42,11 +42,10 @@ const DEFAULT_SETTINGS = {
 
   // Per-meal rules
   perMeal: {
-    breakfast: { cooldownWeeks: 4, rotateByBase: true, uniqueByBaseInWeek: true },
-    lunchA: { cooldownWeeks: 4, rotateByBase: true, uniqueByBaseInWeek: true },
-    lunchB: { cooldownWeeks: 4, rotateByBase: true, uniqueByBaseInWeek: true },
-    dinner: { cooldownWeeks: 4, rotateByBase: true, uniqueByBaseInWeek: true },
-    snack2: { cooldownWeeks: 4, rotateByBase: true, uniqueByBaseInWeek: true }
+    breakfast: { cooldownWeeks: 4, rotateByBase: false, uniqueByBaseInWeek: true },
+    lunch: { cooldownWeeks: 6, rotateByBase: true, uniqueByBaseInWeek: true },
+    dinner: { cooldownWeeks: 6, rotateByBase: true, uniqueByBaseInWeek: true },
+    snack2: { cooldownWeeks: 3, rotateByBase: false, uniqueByBaseInWeek: true }
   }
 };
 
