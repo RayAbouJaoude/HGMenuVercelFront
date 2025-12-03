@@ -3,7 +3,7 @@
 
 // === CONFIG: your Apps Script backend URL ===
 const APPS_SCRIPT_BASE =
-  "https://script.google.com/macros/s/AKfycbwFydMflgAKhz01uHKQxMj1IW5f9CDxAWY4mT1xD6QBXI0cUrOTn_TJ1W46lEA_Xvs/exec";
+  "https://script.google.com/macros/s/AKfycby78vKub9Nkod6A9zCLwcvpW_VuqhuzM0w4MGFsfjjiPBZcHGLPlA75hBXdE2m3iSc/exec";
 
 // Simple GET: ?action=... (+ optional params)
 async function apiGet(action, params) {
