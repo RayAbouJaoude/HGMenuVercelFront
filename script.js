@@ -1172,19 +1172,32 @@ async function handleGenerate() {
 
       setStatus("Generating menu (local rules)...");
 
-      // Build a new menu locally using eligibility rules
+      // 1) Build a new menu locally using eligibility rules
       let newMenu = generateMenuLocally();
 
-      // After local generation, auto-fill blank Snack1 slots (REG/HIP)
+      // 2) Auto-fill blank Snack1 slots (REG/HIP)
       newMenu = autoFillSnack1Blanks(newMenu);
 
+      // 3) Update in-memory state
       appState.menu = newMenu;
 
-      await saveMenu();
-
+      // 4) Immediately update the UI, regardless of backend save result
       renderMenu();
       updateControlsUi();
-      setStatus("Menu generated.");
+
+      // 5) Try to save + refresh eligible map.
+      //    If this fails, show a *saving* error but keep the generated menu on screen.
+      try {
+        await saveMenu();
+        await loadEligibleMap();
+        setStatus("Menu generated.");
+      } catch (saveErr) {
+        console.error(saveErr);
+        setStatus(
+          "Menu generated, but saving to backend failed: " +
+            (saveErr.message || saveErr)
+        );
+      }
     } catch (err) {
       console.error(err);
       setStatus("Error generating menu: " + (err.message || err));
