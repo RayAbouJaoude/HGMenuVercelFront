@@ -1,0 +1,9 @@
+{
+  "name": "hg-menu-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "googleapis": "^132.0.0"
+  }
+}

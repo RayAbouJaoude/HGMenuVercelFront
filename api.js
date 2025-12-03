@@ -1,9 +1,8 @@
 // api.js
 // Shared helpers for talking to the Apps Script backend.
 
-// === CONFIG: your Apps Script backend URL ===
-const APPS_SCRIPT_BASE =
-  "https://script.google.com/macros/s/AKfycby78vKub9Nkod6A9zCLwcvpW_VuqhuzM0w4MGFsfjjiPBZcHGLPlA75hBXdE2m3iSc/exec";
+// api.js – NEW VERSION (Vercel)
+const BASE_URL = ""; // relative – frontend & api hosted together
 
 // Simple GET: ?action=... (+ optional params)
 async function apiGet(action, params) {
