@@ -1041,10 +1041,13 @@ function buildMenuByDayForProgram_(menuFromUi, program) {
 
 // In Node we don’t pull from Drive; just return a static image URL or empty string.
 function getBgDataUrl_() {
-  // You can put a background image in /public/menu-bg.jpg and use that:
-  // return "/menu-bg.jpg";
-  return "";
+  // If your app is served from the domain root:
+  return "/menu-bg.jpg";
+
+  // If you serve it from a subfolder (e.g. /hg-menu/), this might be safer:
+  // return "./menu-bg.jpg";
 }
+
 
 function exportMenuJpgData(menuFromUi, title, subtitle, program) {
   if (!Array.isArray(menuFromUi) || !menuFromUi.length) {
