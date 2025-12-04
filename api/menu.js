@@ -1233,8 +1233,10 @@ async function applyMenuServerAsync(menuFromUi) {
   const uniqueDishes = Array.from(new Set(dishes));
   const currentWeek = getCurrentWeek_();
 
-  await deleteProp(PROP_UNDO);
-
+  const undo = {
+    week: currentWeek,
+    updates: [],
+  };
   const seen = new Set();
 
   uniqueDishes.forEach((dish) => {

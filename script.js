@@ -1133,9 +1133,6 @@ async function handleClear() {
       if (!appState) appState = {};
       appState.menu = newMenu;
 
-      // Backend cleared undo snapshot; keep client in sync
-      appState.hasUndo = false;
-
       initializeDerivedState();
       renderSummary(appState);
       renderMenu();
