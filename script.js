@@ -1123,13 +1123,16 @@ async function handleClear() {
 
       setStatus("Clearing menu...");
 
-      // Get the freshly-cleared blank menu from backend
       const newMenu = await apiPost("clearmenu", {});
 
-      if (!appState) appState = {};
-      appState.menu = Array.isArray(newMenu) ? newMenu : [];
+      if (!Array.isArray(newMenu)) {
+        setStatus("Error clearing menu: invalid response from server.");
+        return;
+      }
 
-      // Recompute derived data and re-render
+      if (!appState) appState = {};
+      appState.menu = newMenu;
+
       initializeDerivedState();
       renderSummary(appState);
       renderMenu();

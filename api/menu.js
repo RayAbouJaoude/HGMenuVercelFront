@@ -1118,11 +1118,6 @@ async function saveMenuServerAsync(menuFromUi) {
 async function clearMenuServerAsync() {
   await ensureSettingsLoaded();
 
-  // Clear stored menu + undo snapshot
-  await deleteProp(PROP_MENU);
-  await deleteProp(PROP_UNDO);
-
-  // Build the same blank template as getStateServer()
   const settings = getSettings();
   const days = Number(settings.days) || DEFAULT_SETTINGS.days;
   const slots =
@@ -1130,6 +1125,7 @@ async function clearMenuServerAsync() {
       ? settings.slots
       : DEFAULT_SETTINGS.slots;
 
+  // Build a fully blank menu (same shape as getStateServer)
   const menu = [];
   for (let dayIndex = 1; dayIndex <= days; dayIndex++) {
     const dayLabel = "Day " + dayIndex;
@@ -1145,7 +1141,13 @@ async function clearMenuServerAsync() {
     }
   }
 
-  // Let the client update its state without an extra GET
+  // Persist the cleared menu so it survives reloads
+  await setProp(PROP_MENU, JSON.stringify(menu));
+
+  // Clear undo history
+  await deleteProp(PROP_UNDO);
+
+  // Return the new menu to the client
   return menu;
 }
 
