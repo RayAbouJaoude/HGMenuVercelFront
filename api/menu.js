@@ -1163,8 +1163,10 @@ async function getStateServer() {
   SETTINGS_LOADED = false;
   invalidateBankCache_(); 
 
-  await ensureSettingsLoaded();
-  await ensureBankLoaded();
+  await Promise.all([
+  ensureSettingsLoaded(),
+  ensureBankLoaded()
+  ]);
 
   const settings = getSettings();
   const plates = getBankPlatesRaw_();
@@ -1546,6 +1548,7 @@ module.exports = async (req, res) => {
     );
   }
 };
+
 
 
 
