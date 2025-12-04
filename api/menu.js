@@ -1497,6 +1497,7 @@ module.exports = async (req, res) => {
     if (!action || action === "state") {
       result = await getStateServer();
     } else if (action === "getsettings") {
+      SETTINGS_LOADED = false; 
       await ensureSettingsLoaded();
       result = getSettings();
     } else if (action === "savesettings") {
@@ -1545,5 +1546,6 @@ module.exports = async (req, res) => {
     );
   }
 };
+
 
 
