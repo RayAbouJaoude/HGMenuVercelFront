@@ -11,6 +11,7 @@ const SPREADSHEET_ID = "1aJlCYjWfk388wGP6bnTdYPuxvpS0Yn-03TGzi_ZscW8";
 
 // 2) Sheet names
 const BANK_SHEET_NAME = "Bank";
+const STATE_SHEET_NAME = "State";
 
 // 3) Property keys (simulate PropertiesService)
 const PROP_SETTINGS = "menuPlannerSettings";
@@ -109,7 +110,7 @@ async function readPropRows() {
   const sheets = await getSheets();
   const res = await sheets.spreadsheets.values.get({
     spreadsheetId: SPREADSHEET_ID,
-    range: `${BANK_SHEET_NAME}!N1:O`,
+    range: `${STATE_SHEET_NAME}!A1:B`,
   });
 
   const values = res.data.values || [];
@@ -125,7 +126,7 @@ async function writePropRows(rows) {
 
   await sheets.spreadsheets.values.update({
     spreadsheetId: SPREADSHEET_ID,
-    range: `${BANK_SHEET_NAME}!N1:O${allValues.length}`,
+    range: `${STATE_SHEET_NAME}!A1:B${allValues.length}`,
     valueInputOption: "RAW",
     requestBody: { values: allValues },
   });
