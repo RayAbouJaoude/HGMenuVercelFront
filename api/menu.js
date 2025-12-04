@@ -11,7 +11,6 @@ const SPREADSHEET_ID = "1aJlCYjWfk388wGP6bnTdYPuxvpS0Yn-03TGzi_ZscW8";
 
 // 2) Sheet names
 const BANK_SHEET_NAME = "Bank";
-const STATE_SHEET_NAME = "State"; // create this sheet with headers: A1=key, B1=value
 
 // 3) Property keys (simulate PropertiesService)
 const PROP_SETTINGS = "menuPlannerSettings";
@@ -83,47 +82,68 @@ function invalidateBankCache_() {
 
 // --- STATE SHEET ("PropertiesService") HELPERS ---
 
-async function readStateRows() {
+// --- PROPERTIES STORED INSIDE "Bank" SHEET (cols N–O) ---
+
+// Layout in Bank sheet:
+//
+//   N1 = "key",  O1 = "value"       (header - we manage it)
+//   N2, O2, ... = rows like:
+//     [ "menuPlannerSettings", "{...json...}" ]
+//     [ "menuPlannerMenu",     "[...json...]" ]
+//     [ "menuPlannerUndo",     "{...json...}" ]
+//
+// This avoids needing a separate "State" sheet.
+
+async function readPropRows() {
   const sheets = await getSheets();
   const res = await sheets.spreadsheets.values.get({
     spreadsheetId: SPREADSHEET_ID,
-    range: `${STATE_SHEET_NAME}!A2:B`,
+    range: `${BANK_SHEET_NAME}!N1:O`,
   });
-  return res.data.values || [];
+
+  const values = res.data.values || [];
+  if (!values.length) return [];         // no header or rows yet
+
+  // Always treat row 1 as header ("key", "value"), everything after as data
+  return values.slice(1);
 }
 
-async function writeStateRows(rows) {
+async function writePropRows(rows) {
   const sheets = await getSheets();
+  const allValues = [["key", "value"], ...rows];
+
   await sheets.spreadsheets.values.update({
     spreadsheetId: SPREADSHEET_ID,
-    range: `${STATE_SHEET_NAME}!A2:B`,
+    range: `${BANK_SHEET_NAME}!N1:O${allValues.length}`,
     valueInputOption: "RAW",
-    requestBody: { values: rows },
+    requestBody: { values: allValues },
   });
 }
 
 async function getProp(key) {
-  const rows = await readStateRows();
+  const rows = await readPropRows();
   const row = rows.find((r) => r[0] === key);
   return row ? row[1] : null;
 }
 
 async function setProp(key, value) {
-  const rows = await readStateRows();
+  const rows = await readPropRows();
   const str = value == null ? "" : String(value);
+
   const idx = rows.findIndex((r) => r[0] === key);
   if (idx === -1) {
     rows.push([key, str]);
   } else {
     rows[idx][1] = str;
   }
-  await writeStateRows(rows);
+
+  await writePropRows(rows);
 }
 
 async function deleteProp(key) {
-  const rows = await readStateRows();
+  const rows = await readPropRows();
   const filtered = rows.filter((r) => r[0] !== key);
-  await writeStateRows(filtered);
+  await writePropRows(filtered);
 }
 
 // --- LOAD SETTINGS FROM STATE SHEET ---
