@@ -2,7 +2,7 @@
 // Shared helpers for talking to the Apps Script backend.
 
 // === CONFIG: your Apps Script backend URL Production===
-const APPS_SCRIPT_BASE = "/api/menu";
+const APPS_SCRIPT_BASE = "/api/menu.js";
 
 // Simple GET: ?action=... (+ optional params)
 async function apiGet(action, params) {
