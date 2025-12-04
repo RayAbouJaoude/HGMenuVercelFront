@@ -184,8 +184,10 @@ async function loadSettings(sheets) {
   const stateMap = await loadStateMap(sheets);
   const raw = stateMap["settings"];
   if (!raw) return DEFAULT_SETTINGS;
+
   try {
     const parsed = JSON.parse(raw);
+    // Merge: defaults first, then any persisted overrides
     return { ...DEFAULT_SETTINGS, ...parsed };
   } catch (err) {
     console.warn("Invalid settings JSON, using defaults:", err.message);
@@ -600,6 +602,78 @@ async function handleClearMenu(sheets) {
   return true;
 }
 
+// === EXPORT MENU -> JPG DATA (server side model for export) ===
+
+function buildExportMenuJpgData(payload) {
+  const menu = Array.isArray(payload.menu) ? payload.menu : [];
+  const program = payload.program === "HIP" ? "HIP" : "REG";
+
+  const title = payload.title || "HG Menu Planner";
+  const subtitle = payload.subtitle || "";
+  const menuByDay = {};
+  const offDaysSet = new Set();
+  const daySet = new Set();
+
+  menu.forEach(row => {
+    if (!row) return;
+
+    const dayIndex = Number(row.dayIndex || row.day || 0);
+    if (!dayIndex || Number.isNaN(dayIndex)) return;
+
+    daySet.add(dayIndex);
+
+    if (!menuByDay[dayIndex]) {
+      menuByDay[dayIndex] = [];
+    }
+
+    // “Day off” – we still record the day, but don’t need any meals
+    if (row.isOff) {
+      offDaysSet.add(dayIndex);
+      return;
+    }
+
+    const slot = row.slot || "";
+    if (!slot) return;
+
+    // Choose REG vs HIP plate name depending on program
+    const plateName =
+      program === "HIP"
+        ? (row.hipPlateName || "")
+        : (row.regularPlateName || "");
+
+    if (!plateName) return;
+
+    menuByDay[dayIndex].push({
+      slot,
+      plateName
+    });
+  });
+
+  const dayNumbers = Array.from(daySet).sort((a, b) => a - b);
+  const days = dayNumbers.length ? dayNumbers[dayNumbers.length - 1] : 0;
+
+  const offDays = Array.from(offDaysSet).sort((a, b) => a - b);
+
+  const data = {
+    title,
+    subtitle,
+    program,
+    days,
+    menuByDay,
+    offDays
+  };
+
+  // Optional: background images controlled via env vars
+  const regBg = process.env.HG_MENU_BG_REG_URL;
+  const hipBg = process.env.HG_MENU_BG_HIP_URL;
+  const bg = program === "HIP" ? hipBg : regBg;
+  if (bg) {
+    data.backgroundUrl = bg;
+  }
+
+  return data;
+}
+
 // === MAIN HANDLER ===
 export default async function handler(req, res) {
   // Basic CORS / headers
@@ -658,10 +732,7 @@ export default async function handler(req, res) {
     } else if (action === "undomenu") {
       data = await handleUndoMenu(sheets);
     } else if (action === "exportmenujpgdata") {
-      console.warn(
-        "exportmenujpgdata not yet implemented in Node backend."
-      );
-      data = { dataUrl: "", message: "exportmenujpgdata not implemented yet" };
+      data = buildExportMenuJpgData(payload || {});
     } else if (action === "eligiblemap") {
       console.warn("eligiblemap not yet implemented in Node backend.");
       data = { eligible: {} };
