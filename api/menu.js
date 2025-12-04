@@ -124,6 +124,13 @@ async function writePropRows(rows) {
   const sheets = await getSheets();
   const allValues = [["key", "value"], ...rows];
 
+  // 1. CLEAR the entire sheet content first to remove "ghost" rows
+  await sheets.spreadsheets.values.clear({
+    spreadsheetId: SPREADSHEET_ID,
+    range: `${STATE_SHEET_NAME}!A:B`, // Clear all columns A and B
+  });
+
+  // 2. WRITE the new clean data
   await sheets.spreadsheets.values.update({
     spreadsheetId: SPREADSHEET_ID,
     range: `${STATE_SHEET_NAME}!A1:B${allValues.length}`,
@@ -1156,6 +1163,10 @@ async function clearMenuServerAsync() {
 }
 
 async function getStateServer() {
+  // FORCE REFRESH: Invalidate memory cache so we read fresh Settings/Bank from Sheet
+  SETTINGS_LOADED = false;
+  invalidateBankCache_(); 
+
   await ensureSettingsLoaded();
   await ensureBankLoaded();
 
@@ -1538,3 +1549,4 @@ module.exports = async (req, res) => {
     );
   }
 };
+
