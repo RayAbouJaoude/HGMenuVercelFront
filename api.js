@@ -1,31 +1,28 @@
 // api.js
-// Shared helpers for talking to the new Vercel/Netlify backend.
-// We keep the same apiGet/apiPost(action, ...) interface that your
-// existing script.js / bank.js / settings.js already use.
+// Shared helpers for talking to the Apps Script backend.
 
-const API_BASE = ""; // relative to current origin
+// === CONFIG: your Apps Script backend URL ===
+const APPS_SCRIPT_BASE =
+  "https://script.google.com/macros/s/AKfycby78vKub9Nkod6A9zCLwcvpW_VuqhuzM0w4MGFsfjjiPBZcHGLPlA75hBXdE2m3iSc/exec";
 
-// Simple GET: /api/app?action=...&param=...
+// Simple GET: ?action=... (+ optional params)
 async function apiGet(action, params) {
-  const url = new URL("/api/app", window.location.origin);
-  if (action) {
-    url.searchParams.set("action", String(action));
-  }
+  const url = new URL(APPS_SCRIPT_BASE);
+  url.searchParams.set("action", action);
 
   if (params && typeof params === "object") {
     Object.entries(params).forEach(([key, value]) => {
-      if (value !== undefined && value !== null) {
-        url.searchParams.set(key, String(value));
-      }
+      url.searchParams.set(key, String(value));
     });
   }
 
-  const res = await fetch(url.toString(), {
-    method: "GET",
-    headers: {
-      "Accept": "application/json",
-    },
-  });
+  let res;
+  try {
+    res = await fetch(url.toString(), { method: "GET" });
+  } catch (err) {
+    console.error("Network error calling backend (GET)", err);
+    throw new Error("Failed to reach backend (GET).");
+  }
 
   const text = await res.text();
 
@@ -44,21 +41,21 @@ async function apiGet(action, params) {
   return json.data;
 }
 
-// Simple POST: /api/app?action=... with JSON body
+// Simple POST: ?action=... with JSON body (no custom headers to avoid CORS preflight)
 async function apiPost(action, body) {
-  const url = new URL("/api/app", window.location.origin);
-  if (action) {
-    url.searchParams.set("action", String(action));
-  }
+  const url = `${APPS_SCRIPT_BASE}?action=${encodeURIComponent(action)}`;
 
-  const res = await fetch(url.toString(), {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "Accept": "application/json",
-    },
-    body: JSON.stringify(body || {}),
-  });
+  let res;
+  try {
+    res = await fetch(url, {
+      method: "POST",
+      // IMPORTANT: no custom headers here, so the request is a "simple" POST
+      body: JSON.stringify(body || {}),
+    });
+  } catch (err) {
+    console.error("Network error calling backend (POST)", err);
+    throw new Error("Failed to reach backend (POST).");
+  }
 
   const text = await res.text();
 
