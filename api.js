@@ -7,9 +7,6 @@ const APPS_SCRIPT_BASE = "/api/menu";
 // Simple GET: ?action=... (+ optional params)
 async function apiGet(action, params) {
   const allParams = Object.assign({ action }, params || {});
-  
-  // CACHE BUSTER: Add current time so browser always fetches fresh data
-  allParams['_t'] = Date.now(); 
 
   const queryString = Object.entries(allParams)
     .map(([key, value]) => {
