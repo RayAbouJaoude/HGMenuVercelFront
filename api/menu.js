@@ -94,7 +94,7 @@ function invalidateBankCache_() {
 
 // --- STATE SHEET ("PropertiesService") HELPERS ---
 
-// --- PROPERTIES STORED INSIDE "Bank" SHEET (cols N–O) ---
+// --- PROPERTIES STORED INSIDE "State" SHEET (cols A–B) ---
 
 // Layout in Bank sheet:
 //
@@ -1233,10 +1233,8 @@ async function applyMenuServerAsync(menuFromUi) {
   const uniqueDishes = Array.from(new Set(dishes));
   const currentWeek = getCurrentWeek_();
 
-  const undo = {
-    week: currentWeek,
-    updates: [],
-  };
+  await deleteProp(PROP_UNDO);
+
   const seen = new Set();
 
   uniqueDishes.forEach((dish) => {

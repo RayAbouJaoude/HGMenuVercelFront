@@ -1133,6 +1133,9 @@ async function handleClear() {
       if (!appState) appState = {};
       appState.menu = newMenu;
 
+      // Backend cleared undo snapshot; keep client in sync
+      appState.hasUndo = false;
+
       initializeDerivedState();
       renderSummary(appState);
       renderMenu();
@@ -1588,4 +1591,11 @@ async function boot() {
 document.addEventListener("DOMContentLoaded", () => {
   setupMobileInputTweaks();
   boot();
+});
+
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted) {
+    // Page came from bfcache; re-sync from backend
+    loadState();
+  }
 });
