@@ -1589,10 +1589,3 @@ document.addEventListener("DOMContentLoaded", () => {
   setupMobileInputTweaks();
   boot();
 });
-
-window.addEventListener("pageshow", (event) => {
-  if (event.persisted) {
-    // Page came from bfcache; re-sync from backend
-    loadState();
-  }
-});
