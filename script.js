@@ -225,6 +225,115 @@ function getEligibleOptions(profile, dayIndex, slot) {
     historyMaps
   );
 }
+
+function generateMenuLocally() {
+  if (!appState) {
+    return [];
+  }
+
+  const settings = appState.settings || {};
+  const days = Number(settings.days) || 6;
+  const slots =
+    (Array.isArray(settings.slots) && settings.slots.length)
+      ? settings.slots
+      : getSlotsOrder();
+
+  const currentWeek = Number(appState.currentWeek) || 0;
+  const allPlates = appState.plates || [];
+
+  // Ensure derived plate sets and history maps are available
+  initializeDerivedState();
+
+  const platesREG =
+    appState.platesREG || getProgramPlatesLocal("REG", allPlates);
+  const platesHIP =
+    appState.platesHIP || getProgramPlatesLocal("HIP", allPlates);
+
+  const historyMapsREG =
+    appState.historyMapsREG ||
+    (platesREG.length ? buildHistoryMaps_(platesREG) : null);
+  const historyMapsHIP =
+    appState.historyMapsHIP ||
+    (platesHIP.length ? buildHistoryMaps_(platesHIP) : null);
+
+  const existingMenu = Array.isArray(appState.menu) ? appState.menu : [];
+
+  function isDayOff(dayIndex) {
+    const di = Number(dayIndex) || 1;
+    return existingMenu.some((r) => Number(r.dayIndex) === di && r.isOff);
+  }
+
+  // Build a fresh menu skeleton, preserving which days are off
+  const workingMenu = [];
+  for (let di = 1; di <= days; di++) {
+    const off = isDayOff(di);
+    slots.forEach((slotName) => {
+      workingMenu.push({
+        dayIndex: di,
+        dayLabel: "Day " + di,
+        slot: slotName,
+        regularPlateName: "",
+        hipPlateName: "",
+        isOff: off,
+      });
+    });
+  }
+
+  // Temporarily point appState.menu to this working menu so eligibility
+  // logic sees already-picked plates as we fill it.
+  const originalMenu = appState.menu;
+  appState.menu = workingMenu;
+
+  try {
+    for (const row of workingMenu) {
+      if (!row || row.isOff) continue;
+
+      const di = Number(row.dayIndex) || 1;
+      const slotName = row.slot;
+
+      // REG profile
+      if (!row.regularPlateName) {
+        const regEligible = buildEligibleListForSlot_(
+          workingMenu,
+          platesREG,
+          settings,
+          "REG",
+          di,
+          slotName,
+          currentWeek,
+          historyMapsREG
+        );
+        if (Array.isArray(regEligible) && regEligible.length) {
+          const idx = Math.floor(Math.random() * regEligible.length);
+          row.regularPlateName = regEligible[idx].name;
+        }
+      }
+
+      // HIP profile
+      if (!row.hipPlateName) {
+        const hipEligible = buildEligibleListForSlot_(
+          workingMenu,
+          platesHIP,
+          settings,
+          "HIP",
+          di,
+          slotName,
+          currentWeek,
+          historyMapsHIP
+        );
+        if (Array.isArray(hipEligible) && hipEligible.length) {
+          const idx = Math.floor(Math.random() * hipEligible.length);
+          row.hipPlateName = hipEligible[idx].name;
+        }
+      }
+    }
+
+    return workingMenu;
+  } finally {
+    appState.menu = originalMenu;
+  }
+}
+
 function autoFillSnack1Blanks(menu) {
   if (!Array.isArray(menu) || !appState) return menu;
 
@@ -1056,14 +1165,19 @@ async function loadState() {
 async function handleGenerate() {
   await withButtonBusy("btn-generate", "Generating...", async () => {
     try {
-      setStatus("Generating menu (backend rules)...");
-      const currentMenu = (appState && appState.menu) || [];
-      let newMenu = await apiPost("generatemenu", { menu: currentMenu });
+      if (!appState) {
+        setStatus("State not loaded yet.");
+        return;
+      }
 
-      // After backend generation, auto-fill blank Snack1 slots (REG/HIP) using local eligibility rules.
+      setStatus("Generating menu (local rules)...");
+
+      // Build a new menu locally using eligibility rules
+      let newMenu = generateMenuLocally();
+
+      // After local generation, auto-fill blank Snack1 slots (REG/HIP)
       newMenu = autoFillSnack1Blanks(newMenu);
 
-      if (!appState) appState = {};
       appState.menu = newMenu;
 
       await saveMenu();
