@@ -1112,14 +1112,29 @@ async function handleClear() {
         return;
       }
 
-      if (!confirm("Clear this week’s menu? This will not affect history or the plate bank.")) {
+      if (
+        !confirm(
+          "Clear this week’s menu? This will not affect history or the plate bank."
+        )
+      ) {
         setStatus("Clear cancelled.");
         return;
       }
 
       setStatus("Clearing menu...");
-      await apiPost("clearmenu", {});
-      await loadState();
+
+      // Get the freshly-cleared blank menu from backend
+      const newMenu = await apiPost("clearmenu", {});
+
+      if (!appState) appState = {};
+      appState.menu = Array.isArray(newMenu) ? newMenu : [];
+
+      // Recompute derived data and re-render
+      initializeDerivedState();
+      renderSummary(appState);
+      renderMenu();
+      updateControlsUi();
+
       setStatus("Menu cleared.");
     } catch (err) {
       console.error(err);
