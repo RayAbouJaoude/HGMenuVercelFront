@@ -2,8 +2,7 @@
 // Shared helpers for talking to the Apps Script backend.
 
 // === CONFIG: your Apps Script backend URL Production===
-const APPS_SCRIPT_BASE =
-  "https://script.google.com/macros/s/AKfycbwFydMflgAKhz01uHKQxMj1IW5f9CDxAWY4mT1xD6QBXI0cUrOTn_TJ1W46lEA_Xvs/exec";
+const APPS_SCRIPT_BASE = "/api/menu";
 
 // Simple GET: ?action=... (+ optional params)
 async function apiGet(action, params) {
