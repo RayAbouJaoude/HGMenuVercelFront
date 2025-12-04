@@ -40,49 +40,20 @@ const DEFAULT_SETTINGS = {
 
 // 5) Service account JSON (NO env vars)
 // Put your JSON file at project root (same level as api/) and require it here.
-// api/menu.js
-
 const SERVICE_ACCOUNT = {
   "type": "service_account",
   "project_id": "plexy-247120",
   "private_key_id": "0aac17a48a0079c9a52985e19f495df7d8658a22",
+  "private_key": "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQDe5uivSuvgO32x\nG0ctQMMcQvGxrdoZ453J/EpZn2Gf4cdf/hWG71n1XaNTyQ4Y8xS9ZrHf+Qk+wKlu\nWDw+GsVDvnq7Z1h/AUyZ2CKejs5SR8/cOP+ZBI+rpSOFkFFg0k78WIEYbOC25ePu\nrayB46DuXw+24HsOPXw9OQyjKBvr29yW2TjIrY3sc11uKZs4e525v1z7ZbQiLn/N\nuoeSrTp8C+T0ZshFhu7t+/cHvtKqMe3ixqbPWafWh2ZktQVNxJKXvQrQlB5bVXm9\nwMMXAj2A3GlCIdCV1AOrAgZeFeIQ36iO+CQhPJHgeZLUhoqndeI8sWDqFOpOSoD3\n9gv8BR0dAgMBAAECggEAHgxlSjownZAPg+hQOky8cKsin2f3Gp3ZV9ETqczHUZET\nekCLoN7T0vSuT51vMdRVE6pMKMwO37+Dp60r49hiht0e+PP31Vk0vRmKozLPo/5r\nyj2B0VwwzPwMU5VOrx1yyehZcNQ+n9FSXorZkkIAIBo/CVFuLU+DF9LAvh7qUqtW\nuNaSwgRKVKQGZ8E5rY8mgH0OEnZoGE1jE8TtICQ/kNGJ4CfROqtj0Po/YnPDHRDa\nDWcIpdLvWOjp6YRG5FkUa5nFIgyP6XyA2ISO4SB38Znj7HbwOKgKQY8orHfmq0M+\nlf1m+Qu/vn9tdkvh36j6JIB/8zW//OmrXcB2F7438QKBgQD3xsA0BDzNq1tKo+ch\nsZvQFKzJEf5P4ejklNkwvG12N5nUgw8XMk9hcgPzSNo17OVGXeEKZ9eIjMCQsFL3\nbfnNM4mhwd2SooWlrKgm78/LKxkjolmJLxZ5oLEJ0pXmKh4O7L+vu+d7cySc7V37\nZkKQQFroqao7Tq74mzoHI+/bbQKBgQDmTM+rSueHr9qEze+W5L3ExiPs+kpgkn5C\nRGBlmw+fnDR/gQU+EVoQZ2LrjUCGFbcGDCvP8XDy3U9mHGczPjSdSGC8wQkzzHIj\nRfz9ud+JHaIFTswMNtAdnVpNjV++YSt/w+9c0VX2hijlTrQC4Hs1mpTbhNxS2TlA\nNoxmi/8KcQKBgAg8ALM52NN0+Gm4nLvP7T+zEDL2eB8rgNPn5nfqKzEck+4uFNhO\ngbjZUyxIpYfZQZ1fDVWNMeqF0vh8A6XZb83UAqTvjm+LGynwXP4+RgeYfRNkF9mp\nSPPt1TRgXT7y82DHmW87rWu63eKhONhcA6ZLnTnSOagS61mzvu/xz8zZAoGBALSq\n63uwjoQWw/HNcLjKh8kXu9VL4Q9zvRMVex4akB4ht9mTCN7RU/tsb+Dkdgr6fBOF\ndtVxzq7oSUKM47UChtogjqtlMGfvalcbr8YIjEGP+qv5TgAC/C9PYylV0BeVOT/J\nIT2Kh8qXIvwJSxS6sE20EDVKPGHOQaiLYoeMKi8xAoGAIDinw8YgZMIYx4L5TSvT\ngSzII6yjH+bnfOg9hWWoqI0CmweVCVK/sRQSlYsUQSSAXKHfBbqzGDtlJhaCpZrB\nSgtnY7bazYYsWU89EJPecMqHDxCip2mc48rpcV0j1hASQfQ1vtsN/uqLiI6Sa0el\nQ9BCkKT19I2FoLjyO/c8Tls=\n-----END PRIVATE KEY-----\n",
   "client_email": "hg-menu-backend@plexy-247120.iam.gserviceaccount.com",
   "client_id": "112416207298677218804",
   "auth_uri": "https://accounts.google.com/o/oauth2/auth",
   "token_uri": "https://oauth2.googleapis.com/token",
   "auth_provider_x509_cert_url": "https://www.googleapis.com/oauth2/v1/certs",
   "client_x509_cert_url": "https://www.googleapis.com/robot/v1/metadata/x509/hg-menu-backend%40plexy-247120.iam.gserviceaccount.com",
-  
-  // FIXED: Using backticks (Template Literal) to preserve real newlines
-  "private_key": `-----BEGIN PRIVATE KEY-----
-MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQDe5uivSuvgO32x
-G0ctQMMcQvGxrdoZ453J/EpZn2Gf4cdf/hWG71n1XaNTyQ4Y8xS9ZrHf+Qk+wKlu
-WDw+GsVDvnq7Z1h/AUyZ2CKejs5SR8/cOP+ZBI+rpSOFkFFg0k78WIEYbOC25ePu
-rayB46DuXw+24HsOPXw9OQyjKBvr29yW2TjIrY3sc11uKZs4e525v1z7ZbQiLn/N
-uoeSrTp8C+T0ZshFhu7t+/cHvtKqMe3ixqbPWafWh2ZktQVNxJKXvQrQlB5bVXm9
-wMMXAj2A3GlCIdCV1AOrAgZeFeIQ36iO+CQhPJHgeZLUhoqndeI8sWDqFOpOSoD3
-9gv8BR0dAgMBAAECggEAHgxlSjownZAPg+hQOky8cKsin2f3Gp3ZV9ETqczHUZET
-ekCLoN7T0vSuT51vMdRVE6pMKMwO37+Dp60r49hiht0e+PP31Vk0vRmKozLPo/5r
-yj2B0VwwzPwMU5VOrx1yyehZcNQ+n9FSXorZkkIAIBo/CVFuLU+DF9LAvh7qUqtW
-uNaSwgRKVKQGZ8E5rY8mgH0OEnZoGE1jE8TtICQ/kNGJ4CfROqtj0Po/YnPDHRDa
-DWcIpdLvWOjp6YRG5FkUa5nFIgyP6XyA2ISO4SB38Znj7HbwOKgKQY8orHfmq0M+
-lf1m+Qu/vn9tdkvh36j6JIB/8zW//OmrXcB2F7438QKBgQD3xsA0BDzNq1tKo+ch
-sZvQFKzJEf5P4ejklNkwvG12N5nUgw8XMk9hcgPzSNo17OVGXeEKZ9eIjMCQsFL3
-bfnNM4mhwd2SooWlrKgm78/LKxkjolmJLxZ5oLEJ0pXmKh4O7L+vu+d7cySc7V37
-ZkKQQFroqao7Tq74mzoHI+/bbQKBgQDmTM+rSueHr9qEze+W5L3ExiPs+kpgkn5C
-RGBlmw+fnDR/gQU+EVoQZ2LrjUCGFbcGDCvP8XDy3U9mHGczPjSdSGC8wQkzzHIj
-Rfz9ud+JHaIFTswMNtAdnVpNjV++YSt/w+9c0VX2hijlTrQC4Hs1mpTbhNxS2TlA
-Noxmi/8KcQKBgAg8ALM52NN0+Gm4nLvP7T+zEDL2eB8rgNPn5nfqKzEck+4uFNhO
-gbjZUyxIpYfZQZ1fDVWNMeqF0vh8A6XZb83UAqTvjm+LGynwXP4+RgeYfRNkF9mp
-SPPt1TRgXT7y82DHmW87rWu63eKhONhcA6ZLnTnSOagS61mzvu/xz8zZAoGBALSq
-63uwjoQWw/HNcLjKh8kXu9VL4Q9zvRMVex4akB4ht9mTCN7RU/tsb+Dkdgr6fBOF
-dtVxzq7oSUKM47UChtogjqtlMGfvalcbr8YIjEGP+qv5TgAC/C9PYylV0BeVOT/J
-IT2Kh8qXIvwJSxS6sE20EDVKPGHOQaiLYoeMKi8xAoGAIDinw8YgZMIYx4L5TSvT
-gSzII6yjH+bnfOg9hWWoqI0CmweVCVK/sRQSlYsUQSSAXKHfBbqzGDtlJhaCpZrB
-SgtnY7bazYYsWU89EJPecMqHDxCip2mc48rpcV0j1hASQfQ1vtsN/uqLiI6Sa0el
-Q9BCkKT19I2FoLjyO/c8Tls=
------END PRIVATE KEY-----`
+  "universe_domain": "googleapis.com"
 };
+// --- GOOGLE SHEETS CLIENT ---
 
 let sheetsClient = null;
 
@@ -153,13 +124,6 @@ async function writePropRows(rows) {
   const sheets = await getSheets();
   const allValues = [["key", "value"], ...rows];
 
-  // 1. CLEAR the entire sheet content first to remove "ghost" rows
-  await sheets.spreadsheets.values.clear({
-    spreadsheetId: SPREADSHEET_ID,
-    range: `${STATE_SHEET_NAME}!A:B`, // Clear all columns A and B
-  });
-
-  // 2. WRITE the new clean data
   await sheets.spreadsheets.values.update({
     spreadsheetId: SPREADSHEET_ID,
     range: `${STATE_SHEET_NAME}!A1:B${allValues.length}`,
@@ -1192,10 +1156,6 @@ async function clearMenuServerAsync() {
 }
 
 async function getStateServer() {
-  // FORCE REFRESH: Invalidate memory cache so we read fresh Settings/Bank from Sheet
-  SETTINGS_LOADED = false;
-  invalidateBankCache_(); 
-
   await ensureSettingsLoaded();
   await ensureBankLoaded();
 
@@ -1578,6 +1538,3 @@ module.exports = async (req, res) => {
     );
   }
 };
-
-
-
