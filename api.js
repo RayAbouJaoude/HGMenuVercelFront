@@ -17,7 +17,7 @@ async function apiGet(action, params) {
 
   let res;
   try {
-    res = await fetch(url.toString(), { method: "GET" });
+    res = await fetch(url.toString());
   } catch (err) {
     console.error("Network error calling backend (GET)", err);
     throw new Error("Failed to reach backend (GET).");
