@@ -610,26 +610,26 @@ function generateMenuForProgram_(menuFromUi, program, settings) {
     const dayLabel = row.dayLabel || "Day " + dayIndex;
 
     let candidates = platesAll.filter(
-    (p) =>
+      (p) =>
         plateAllowedForSlot_(p, slot, program, settings) &&
         isPlateEligibleByCooldown_(p, slot, settings, currentWeek, historyMaps)
     );
 
-    // If nothing matches, we do NOT relax cooldown.
-    // Just record a failure and leave the slot blank.
     if (!candidates.length) {
-    failures.push({
+      candidates = platesAll.filter((p) =>
+        plateAllowedForSlot_(p, slot, program, settings)
+      );
+    }
+
+    if (!candidates.length) {
+      failures.push({
         dayIndex,
         dayLabel,
         slot,
-        reason:
-        "no candidates in Bank for program " +
-        program +
-        " after cooldown/veg rules",
-    });
-    continue;
+        reason: "no candidates in Bank for program " + program,
+      });
+      continue;
     }
-
 
     let filtered = candidates;
     if (mealKey !== "snack1") {
@@ -802,33 +802,15 @@ function generateMenuServer(menuFromUi) {
   const settings = getSettings();
   const syncSlots = ["Breakfast", "Lunch A", "Snack1", "Snack2"];
 
-  // Build sets of valid plate names for REG and HIP
-  const regNameSet = new Set(
-    getBankPlatesForProgram_("REG").map((p) => p.name)
-  );
-  const hipNameSet = new Set(
-    getBankPlatesForProgram_("HIP").map((p) => p.name)
-  );
-
   let menu = Array.isArray(menuFromUi)
-    ? menuFromUi.map((row) => {
-        const dayIndex = Number(row.dayIndex) || 1;
-        const dayLabel = row.dayLabel || "Day " + dayIndex;
-
-        const regName = (row.regularPlateName || "").toString();
-        const hipName = (row.hipPlateName || "").toString();
-
-        return {
-          dayIndex,
-          dayLabel,
-          slot: row.slot,
-          // Only keep names that still exist in the active Bank
-          regularPlateName:
-            regName && regNameSet.has(regName) ? regName : "",
-          hipPlateName: hipName && hipNameSet.has(hipName) ? hipName : "",
-          isOff: !!row.isOff,
-        };
-      })
+    ? menuFromUi.map((row) => ({
+        dayIndex: Number(row.dayIndex) || 1,
+        dayLabel: row.dayLabel || "Day " + (Number(row.dayIndex) || 1),
+        slot: row.slot,
+        regularPlateName: row.regularPlateName || "",
+        hipPlateName: row.hipPlateName || "",
+        isOff: !!row.isOff,
+      }))
     : [];
 
   if (!menu.length) {
