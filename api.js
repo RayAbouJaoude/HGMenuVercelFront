@@ -6,18 +6,23 @@ const APPS_SCRIPT_BASE = "/api/menu";
 
 // Simple GET: ?action=... (+ optional params)
 async function apiGet(action, params) {
-  const url = new URL(APPS_SCRIPT_BASE);
-  url.searchParams.set("action", action);
+  const allParams = Object.assign({ action }, params || {});
 
-  if (params && typeof params === "object") {
-    Object.entries(params).forEach(([key, value]) => {
-      url.searchParams.set(key, String(value));
-    });
-  }
+  const queryString = Object.entries(allParams)
+    .map(([key, value]) => {
+      return (
+        encodeURIComponent(key) +
+        "=" +
+        encodeURIComponent(value == null ? "" : String(value))
+      );
+    })
+    .join("&");
+
+  const url = `${APPS_SCRIPT_BASE}?${queryString}`;
 
   let res;
   try {
-    res = await fetch(url.toString());
+    res = await fetch(url);
   } catch (err) {
     console.error("Network error calling backend (GET)", err);
     throw new Error("Failed to reach backend (GET).");
