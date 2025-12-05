@@ -580,7 +580,10 @@ body {
 }
 
 .bank-item-meta-row span {
-  white-space: nowrap;
+  white-space: normal; 
+  overflow-wrap: break-word;
+  word-wrap: break-word; 
+  min-width: 0;
 }
 
 @media (max-width: 480px) {
