@@ -868,14 +868,13 @@ function generateMenuServer(menuFromUi) {
   menu = generateMenuForProgram_(menu, "REG", settings);
   menu = generateMenuForProgram_(menu, "HIP", settings);
 
-  // 6. SECOND PASS: Aggressively fill empty Snack1 slots
-  //    (This replaces the frontend autoFillSnack1Blanks to ensure validity)
+// 6. SECOND PASS: Aggressively fill empty Snack1 slots
   const fillSnacks = (program) => {
     const platesAll = getBankPlatesForProgram_(program);
     const historyMaps = buildHistoryMaps_(platesAll);
     const currentWeek = getCurrentWeek_();
     
-    // We must respect global usage to pass validation
+    // We track what is used, but for Snack1 we will be lenient
     const usedPlatesGlobal = new Set();
     menu.forEach(r => {
       if(!r.isOff) {
@@ -894,8 +893,7 @@ function generateMenuServer(menuFromUi) {
       // Find ANY eligible snack
       const candidates = platesAll.filter(p => 
         plateAllowedForSlot_(p, row.slot, program, settings) &&
-        isPlateEligibleByCooldown_(p, row.slot, settings, currentWeek, historyMaps) &&
-        !usedPlatesGlobal.has(p.name) // Crucial: Don't pick something used elsewhere
+        isPlateEligibleByCooldown_(p, row.slot, settings, currentWeek, historyMaps)
       );
 
       if (candidates.length > 0) {
@@ -904,6 +902,8 @@ function generateMenuServer(menuFromUi) {
         if (program === 'REG') row.regularPlateName = chosen.name;
         else row.hipPlateName = chosen.name;
         
+        // We still add to used set so we don't pick the SAME filler twice if possible
+        // (Though since we removed the check above, this just helps if we re-add logic later)
         usedPlatesGlobal.add(chosen.name);
       }
     });
