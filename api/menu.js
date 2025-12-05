@@ -806,7 +806,7 @@ function generateMenuServer(menuFromUi) {
   const settings = getSettings();
   const syncSlots = ["Breakfast", "Lunch A", "Snack1", "Snack2"];
 
-  // Build sets of valid plate names for REG and HIP
+  // 1. Build Sets of valid plate names
   const regNameSet = new Set(
     getBankPlatesForProgram_("REG").map((p) => p.name)
   );
@@ -814,6 +814,7 @@ function generateMenuServer(menuFromUi) {
     getBankPlatesForProgram_("HIP").map((p) => p.name)
   );
 
+  // 2. Sanitize Input
   let menu = Array.isArray(menuFromUi)
     ? menuFromUi.map((row) => {
         const dayIndex = Number(row.dayIndex) || 1;
@@ -826,15 +827,14 @@ function generateMenuServer(menuFromUi) {
           dayIndex,
           dayLabel,
           slot: row.slot,
-          // Only keep names that still exist in the active Bank
-          regularPlateName:
-            regName && regNameSet.has(regName) ? regName : "",
+          regularPlateName: regName && regNameSet.has(regName) ? regName : "",
           hipPlateName: hipName && hipNameSet.has(hipName) ? hipName : "",
           isOff: !!row.isOff,
         };
       })
     : [];
 
+  // 3. Initialize if empty
   if (!menu.length) {
     const days = Number(settings.days) || DEFAULT_SETTINGS.days;
     const slots =
@@ -856,10 +856,10 @@ function generateMenuServer(menuFromUi) {
     }
   }
 
+  // 4. Sync Logic (Reg <-> Hip)
   menu.forEach((row) => {
     if (row.isOff) return;
     if (!syncSlots.includes(row.slot)) return;
-
     if (row.regularPlateName && !row.hipPlateName) {
       row.hipPlateName = row.regularPlateName;
     } else if (!row.regularPlateName && row.hipPlateName) {
@@ -867,8 +867,53 @@ function generateMenuServer(menuFromUi) {
     }
   });
 
+  // 5. Main Generation
   menu = generateMenuForProgram_(menu, "REG", settings);
   menu = generateMenuForProgram_(menu, "HIP", settings);
+
+  // 6. SECOND PASS: Aggressively fill empty Snack1 slots
+  //    (This replaces the frontend autoFillSnack1Blanks to ensure validity)
+  const fillSnacks = (program) => {
+    const platesAll = getBankPlatesForProgram_(program);
+    const historyMaps = buildHistoryMaps_(platesAll);
+    const currentWeek = getCurrentWeek_();
+    
+    // We must respect global usage to pass validation
+    const usedPlatesGlobal = new Set();
+    menu.forEach(r => {
+      if(!r.isOff) {
+        if(program === 'REG' && r.regularPlateName) usedPlatesGlobal.add(r.regularPlateName);
+        if(program === 'HIP' && r.hipPlateName) usedPlatesGlobal.add(r.hipPlateName);
+      }
+    });
+
+    menu.forEach(row => {
+      if (row.isOff) return;
+      if (!row.slot.toLowerCase().includes('snack1')) return;
+
+      const currentVal = program === 'REG' ? row.regularPlateName : row.hipPlateName;
+      if (currentVal) return; // Already filled
+
+      // Find ANY eligible snack
+      const candidates = platesAll.filter(p => 
+        plateAllowedForSlot_(p, row.slot, program, settings) &&
+        isPlateEligibleByCooldown_(p, row.slot, settings, currentWeek, historyMaps) &&
+        !usedPlatesGlobal.has(p.name) // Crucial: Don't pick something used elsewhere
+      );
+
+      if (candidates.length > 0) {
+        // Pick random
+        const chosen = candidates[Math.floor(Math.random() * candidates.length)];
+        if (program === 'REG') row.regularPlateName = chosen.name;
+        else row.hipPlateName = chosen.name;
+        
+        usedPlatesGlobal.add(chosen.name);
+      }
+    });
+  };
+
+  fillSnacks("REG");
+  fillSnacks("HIP");
 
   return menu;
 }

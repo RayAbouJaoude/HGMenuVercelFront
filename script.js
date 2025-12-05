@@ -1058,10 +1058,10 @@ async function handleGenerate() {
     try {
       setStatus("Generating menu (backend rules)...");
       const currentMenu = (appState && appState.menu) || [];
-      let newMenu = await apiPost("generatemenu", { menu: currentMenu });
-
-      // After backend generation, auto-fill blank Snack1 slots (REG/HIP) using local eligibility rules.
-      newMenu = autoFillSnack1Blanks(newMenu);
+      
+      // The backend now handles ALL filling, including Snacks.
+      // We accept the result as the single source of truth.
+      const newMenu = await apiPost("generatemenu", { menu: currentMenu });
 
       if (!appState) appState = {};
       appState.menu = newMenu;
@@ -1132,6 +1132,9 @@ async function handleClear() {
 
       if (!appState) appState = {};
       appState.menu = newMenu;
+      
+      // FIX: Explicitly tell frontend that Undo is gone
+      appState.hasUndo = false; 
 
       initializeDerivedState();
       renderSummary(appState);
