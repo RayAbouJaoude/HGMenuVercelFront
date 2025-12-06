@@ -7,7 +7,7 @@ const { google } = require("googleapis");
 // --- CONFIG ---
 // 1) Spreadsheet ID from your sheet URL
 //    https://docs.google.com/spreadsheets/d/THIS_ID/edit
-const SPREADSHEET_ID = "1aJlCYjWfk388wGP6bnTdYPuxvpS0Yn-03TGzi_ZscW8";
+const SPREADSHEET_ID = "1LQ1qnNE-7dJuNAvc5-c0QZD-qdHBXBHOu2WHgD0H8vo";
 
 // 2) Sheet names
 const BANK_SHEET_NAME = "Bank";
