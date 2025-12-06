@@ -30,66 +30,34 @@
 
         <section class="bank-controls">
           <div class="bank-filter">
-            <!-- Row 1: Name / Base -->
             <div class="field-row">
               <div class="field-group">
                 <label class="field-label" for="bank-filter-name">Name</label>
-                <input
-                  id="bank-filter-name"
-                  type="text"
-                  class="field-input"
-                  placeholder="Search by name"
-                />
+                <input id="bank-filter-name" type="text" class="field-input" placeholder="Search by name" />
               </div>
-
               <div class="field-group">
                 <label class="field-label" for="bank-filter-base">Base</label>
-                <input
-                  id="bank-filter-base"
-                  type="text"
-                  class="field-input"
-                  placeholder="Search by base"
-                />
+                <input id="bank-filter-base" type="text" class="field-input" placeholder="Search by base" />
               </div>
             </div>
-
-            <!-- Row 2: Protein / Carb -->
             <div class="field-row">
               <div class="field-group">
                 <label class="field-label" for="bank-filter-protein">Protein</label>
-                <input
-                  id="bank-filter-protein"
-                  type="text"
-                  class="field-input"
-                  placeholder="Search by protein"
-                />
+                <input id="bank-filter-protein" type="text" class="field-input" placeholder="Search by protein" />
               </div>
-
               <div class="field-group">
                 <label class="field-label" for="bank-filter-carb">Carb</label>
-                <input
-                  id="bank-filter-carb"
-                  type="text"
-                  class="field-input"
-                  placeholder="Search by carb"
-                />
+                <input id="bank-filter-carb" type="text" class="field-input" placeholder="Search by carb" />
               </div>
             </div>
-
-            <!-- Row 3: Veg / Meal / Inactive toggle -->
             <div class="bank-filters-extra">
-              <label class="field-label" for="bank-filter-veg">
-                Vegetarian
-              </label>
+              <label class="field-label" for="bank-filter-veg">Vegetarian</label>
               <select id="bank-filter-veg" class="field-input" style="max-width: 170px">
                 <option value="all">All</option>
                 <option value="veg">Vegetarian only</option>
                 <option value="nonveg">Non-vegetarian only</option>
               </select>
-
-              <label class="field-label" for="bank-filter-meal">
-                Meal
-              </label>
+              <label class="field-label" for="bank-filter-meal">Meal</label>
               <select id="bank-filter-meal" class="field-input" style="max-width: 170px">
                 <option value="">All meals</option>
                 <option value="breakfast">Breakfast</option>
@@ -97,25 +65,18 @@
                 <option value="dinner">Dinner</option>
                 <option value="snack">Snack</option>
               </select>
-
               <label class="checkbox bank-show-inactive">
                 <input id="bank-show-inactive" type="checkbox" />
                 <span>Include inactive plates</span>
               </label>
             </div>
           </div>
-
           <div class="bank-actions">
-            <button id="bank-add-plate" class="btn btn-primary">
-              + Add plate
-            </button>
+            <button id="bank-add-plate" class="btn btn-primary">+ Add plate</button>
           </div>
         </section>
 
-
-        <div id="bank-list" class="bank-list">
-          <!-- plate rows rendered by bank.js -->
-        </div>
+        <div id="bank-list" class="bank-list"></div>
       </section>
     </main>
 
@@ -129,7 +90,6 @@
           </div>
           <div class="bank-item-tags"></div>
         </div>
-        
         <div class="bank-item-body">
           <div class="bank-item-meta-row row-1">
             <span class="meta-base">Base: <strong></strong></span>
@@ -144,7 +104,6 @@
             <span class="meta-occ">Times planned: <strong></strong></span>
           </div>
         </div>
-
         <div class="bank-item-actions">
           <button class="btn btn-secondary btn-toggle"></button>
           <button class="btn btn-edit">Edit</button>
@@ -152,12 +111,16 @@
       </article>
     </template>
 
-    <!-- Shared client utils -->
+    <!-- 1. SUPABASE SDK -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="./api.js"></script>
+    
+    <!-- 2. Utils -->
     <script src="./utils.js"></script>
 
-    <!-- Page logic -->
+    <!-- 3. API Adapter -->
+    <script src="./api.js"></script>
+
+    <!-- 4. Page logic -->
     <script src="./bank.js"></script>
   </body>
 </html>

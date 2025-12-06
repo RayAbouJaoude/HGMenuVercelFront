@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html lang="en" class="notranslate">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <title>HG Menu Planner</title>
+    <title>HG Menu Planner · Plate bank</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="google" content="notranslate" />
     <link rel="stylesheet" href="./style.css" />
@@ -12,137 +12,115 @@
       <div class="app-header-inner">
         <h1 class="app-title">HG Menu Planner</h1>
         <nav class="app-nav">
-          <a href="./index.html" class="nav-link nav-link-active">Menu</a>
-          <a href="./bank.html" class="nav-link">Plate bank</a>
+          <a href="./index.html" class="nav-link">Menu</a>
+          <a href="./bank.html" class="nav-link nav-link-active">Plate bank</a>
           <a href="./settings.html" class="nav-link">Settings</a>
         </nav>
       </div>
     </header>
 
     <main class="app-main">
-      <section id="status" class="status">
-        Loading state from Google Sheets...
-      </section>
+      <section class="card">
 
-      <section id="summary" class="summary-card" hidden>
-        <h2>Week summary</h2>
-        <div class="summary-grid">
-          <div class="summary-item">
-            <span class="summary-label">Current week</span>
-            <span id="summary-week" class="summary-value">–</span>
+        <div id="status" class="status">Loading plate bank...</div>
+
+        <section class="bank-summary" id="bank-summary">
+          <!-- Summary rendered by bank.js -->
+        </section>
+
+        <section class="bank-controls">
+          <div class="bank-filter">
+            <div class="field-row">
+              <div class="field-group">
+                <label class="field-label" for="bank-filter-name">Name</label>
+                <input id="bank-filter-name" type="text" class="field-input" placeholder="Search by name" />
+              </div>
+              <div class="field-group">
+                <label class="field-label" for="bank-filter-base">Base</label>
+                <input id="bank-filter-base" type="text" class="field-input" placeholder="Search by base" />
+              </div>
+            </div>
+            <div class="field-row">
+              <div class="field-group">
+                <label class="field-label" for="bank-filter-protein">Protein</label>
+                <input id="bank-filter-protein" type="text" class="field-input" placeholder="Search by protein" />
+              </div>
+              <div class="field-group">
+                <label class="field-label" for="bank-filter-carb">Carb</label>
+                <input id="bank-filter-carb" type="text" class="field-input" placeholder="Search by carb" />
+              </div>
+            </div>
+            <div class="bank-filters-extra">
+              <label class="field-label" for="bank-filter-veg">Vegetarian</label>
+              <select id="bank-filter-veg" class="field-input" style="max-width: 170px">
+                <option value="all">All</option>
+                <option value="veg">Vegetarian only</option>
+                <option value="nonveg">Non-vegetarian only</option>
+              </select>
+              <label class="field-label" for="bank-filter-meal">Meal</label>
+              <select id="bank-filter-meal" class="field-input" style="max-width: 170px">
+                <option value="">All meals</option>
+                <option value="breakfast">Breakfast</option>
+                <option value="lunch">Lunch</option>
+                <option value="dinner">Dinner</option>
+                <option value="snack">Snack</option>
+              </select>
+              <label class="checkbox bank-show-inactive">
+                <input id="bank-show-inactive" type="checkbox" />
+                <span>Include inactive plates</span>
+              </label>
+            </div>
           </div>
-          <div class="summary-item">
-            <span class="summary-label">Plates in bank</span>
-            <span id="summary-plates" class="summary-value">–</span>
+          <div class="bank-actions">
+            <button id="bank-add-plate" class="btn btn-primary">+ Add plate</button>
           </div>
-          <div class="summary-item">
-            <span class="summary-label">Menu rows</span>
-            <span id="summary-menu" class="summary-value">–</span>
-          </div>
-          <div class="summary-item">
-            <span class="summary-label">Undo available</span>
-            <span id="summary-undo" class="summary-value">–</span>
-          </div>
-        </div>
-      </section>
+        </section>
 
-      <!-- Controls -->
-      <section class="controls-section">
-        <button id="btn-generate" class="btn btn-primary">Generate menu</button>
-        <button id="btn-apply" class="btn btn-danger" disabled>Apply menu</button>
-        <button
-          id="btn-undo"
-          class="btn btn-secondary"
-          style="display: none"
-          disabled
-        >
-          Undo last apply
-        </button>
-
-        <button id="btn-clear" class="btn btn-outline-danger" disabled>
-          Clear menu
-        </button>
-
-        <button id="btn-export-reg" class="btn btn-secondary" disabled>
-          Export Regular JPG
-        </button>
-        <button id="btn-export-hip" class="btn btn-secondary" disabled>
-          Export HIP JPG
-        </button>
-      </section>
-
-      <section id="menu" class="menu-section" hidden>
-        <h2 id="menu-heading">This week’s menu</h2>
-        <p class="menu-hint">
-          Tap on a slot to choose a plate. Options are filtered by your rules.
-        </p>
-        <div id="menu-days" class="days-list"></div>
+        <div id="bank-list" class="bank-list"></div>
       </section>
     </main>
 
-    <!-- GLOBAL PLATE PICKER OVERLAY (for mobile-friendly search + select) -->
-    <div id="plate-picker-overlay" class="picker-overlay hidden" aria-hidden="true">
-      <div class="picker-dialog" role="dialog" aria-modal="true">
-        <div class="picker-header">
-          <div id="picker-title" class="picker-title">Choose plate</div>
-          <button id="picker-close" class="picker-close" type="button">
-            ✕
-          </button>
+    <!-- TEMPLATES -->
+    <template id="bank-item-template">
+      <article class="bank-item">
+        <div class="bank-item-header">
+          <div class="bank-item-title-row">
+            <h3 class="bank-item-name"></h3>
+            <span class="bank-item-pill"></span>
+          </div>
+          <div class="bank-item-tags"></div>
         </div>
-        <div id="picker-meta" class="picker-meta"></div>
-        <input
-          id="picker-search"
-          class="picker-search"
-          type="search"
-          placeholder="Type to filter plates..."
-        />
-        <div id="picker-list" class="picker-list"></div>
-      </div>
-    </div>
-
-    <!-- HTML TEMPLATES -->
-    <template id="day-card-template">
-      <article class="day-card">
-        <div class="day-header">
-          <div class="day-title"></div>
-          <label class="day-off-wrapper">
-            <input type="checkbox" class="day-off-input" />
-            <span>Day off</span>
-          </label>
+        <div class="bank-item-body">
+          <div class="bank-item-meta-row row-1">
+            <span class="meta-base">Base: <strong></strong></span>
+            <span class="meta-family">Family: <strong></strong></span>
+          </div>
+          <div class="bank-item-meta-row row-2">
+            <span class="meta-protein">Protein: <strong></strong></span>
+            <span class="meta-carb">Carb: <strong></strong></span>
+          </div>
+          <div class="bank-item-meta-row row-3">
+            <span class="meta-lastseen">Last week planned: <strong></strong></span>
+            <span class="meta-occ">Times planned: <strong></strong></span>
+          </div>
         </div>
-        <table class="day-table">
-          <thead>
-            <tr>
-              <th style="width: 25%">Slot</th>
-              <th style="width: 37%">Regular</th>
-              <th style="width: 37%">High protein</th>
-            </tr>
-          </thead>
-          <tbody class="day-tbody"></tbody>
-        </table>
+        <div class="bank-item-actions">
+          <button class="btn btn-secondary btn-toggle"></button>
+          <button class="btn btn-edit">Edit</button>
+        </div>
       </article>
     </template>
 
-    <template id="day-row-template">
-      <tr>
-        <td class="td-slot"></td>
-        <td class="td-reg"></td>
-        <td class="td-hip"></td>
-      </tr>
-    </template>
-
-    <!-- Shared client utils -->
+    <!-- 1. SUPABASE SDK -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="./api.js"></script>
+    
+    <!-- 2. Utils -->
     <script src="./utils.js"></script>
 
-    <!-- html2canvas for JPG export -->
-    <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+    <!-- 3. API Adapter -->
+    <script src="./api.js"></script>
 
-    <!-- Page logic -->
-    <script src="./script.js"></script>
-
-    <!-- Hidden container for export rendering -->
-    <div id="exportCanvasContainer"></div>
+    <!-- 4. Page logic -->
+    <script src="./bank.js"></script>
   </body>
 </html>
