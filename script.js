@@ -1424,6 +1424,41 @@ async function handleDayOffToggle(dayIndex, isOff) {
 
 // === EXPORT HANDLERS ===
 
+function prepareExportDataLocal(program) {
+  if (!appState || !Array.isArray(appState.menu)) return null;
+  const settings = appState.settings || {};
+  const days = Number(settings.days) || 6;
+  const slots = settings.slots || DEFAULT_SLOTS;
+  
+  const menuByDay = {};
+  const offDaysSet = {};
+  
+  appState.menu.forEach((row) => {
+    const d = Number(row.dayIndex) || 0;
+    if (row.isOff) { offDaysSet[d] = true; return; }
+    const plateName = program === "HIP" ? row.hipPlateName : row.regularPlateName;
+    if (!plateName) return;
+    if (!menuByDay[d]) menuByDay[d] = [];
+    menuByDay[d].push({ slot: row.slot, plateName });
+  });
+
+  const offDays = Object.keys(offDaysSet).map((n) => Number(n));
+  
+  // Hardcoded for now, or match existing logic
+  const menuNumber = appState.currentWeek || 0; 
+  
+  return {
+    title: "MENU " + menuNumber,
+    subtitle: program === "HIP" ? "High in protein" : "",
+    program: program,
+    days,
+    slots,
+    menuByDay,
+    offDays,
+    backgroundUrl: "/menu-bg.jpg",
+  };
+}
+
 async function handleExportReg() {
   await withButtonBusy("btn-export-reg", "Exporting...", async () => {
     try {
@@ -1432,12 +1467,7 @@ async function handleExportReg() {
         return;
       }
       setStatus("Exporting Regular JPG...");
-      const data = await apiPost("exportmenujpgdata", {
-        menu: appState.menu,
-        title: "",
-        subtitle: "",
-        program: "REG",
-      });
+      const data = prepareExportDataLocal("REG");
       renderAndDownloadJpgFromExportData(data);
       setStatus("Regular JPG ready for download.");
     } catch (err) {
@@ -1455,12 +1485,7 @@ async function handleExportHip() {
         return;
       }
       setStatus("Exporting HIP JPG...");
-      const data = await apiPost("exportmenujpgdata", {
-        menu: appState.menu,
-        title: "",
-        subtitle: "",
-        program: "HIP",
-      });
+      const data = prepareExportDataLocal("HIP");
       renderAndDownloadJpgFromExportData(data);
       setStatus("HIP JPG ready for download.");
     } catch (err) {
