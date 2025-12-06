@@ -115,6 +115,17 @@ function renderSettingsForm(s) {
     "settings-hip-allowMeatInLunchB"
   );
 
+  // Lunch A Limits
+  const lim = s.lunchAProteinLimits || {};
+  const limEnabled = document.getElementById("settings-lunch-limits-enabled");
+  const limChicken = document.getElementById("settings-limit-chicken");
+  const limBeef = document.getElementById("settings-limit-beef");
+  const limFish = document.getElementById("settings-limit-fish");
+
+  if (limEnabled) limEnabled.checked = !!lim.enabled;
+  if (limChicken) limChicken.value = lim.chicken != null ? lim.chicken : 3;
+  if (limBeef) limBeef.value = lim.beef != null ? lim.beef : 2;
+  if (limFish) limFish.value = lim.fish != null ? lim.fish : 1;
   if (hipAllowMeat)
     hipAllowMeat.checked = !!s.hipAllowMeatInLunchB;
 
@@ -182,6 +193,27 @@ function readSettingsFromForm() {
   const hipAllowMeat = document.getElementById(
     "settings-hip-allowMeatInLunchB"
   );
+
+  const limEnabled = document.getElementById("settings-lunch-limits-enabled");
+  const limChicken = document.getElementById("settings-limit-chicken");
+  const limBeef = document.getElementById("settings-limit-beef");
+  const limFish = document.getElementById("settings-limit-fish");
+
+  const lunchAProteinLimits = {
+    enabled: !!(limEnabled && limEnabled.checked),
+    chicken: limChicken ? Number(limChicken.value) : 3,
+    beef: limBeef ? Number(limBeef.value) : 2,
+    fish: limFish ? Number(limFish.value) : 1, // Covers Fish OR Shrimp
+  };
+
+  return {
+    days,
+    slots,
+    allowMeatInLunchB: !!(regAllowMeat && regAllowMeat.checked),
+    hipAllowMeatInLunchB: !!(hipAllowMeat && hipAllowMeat.checked),
+    lunchAProteinLimits, // <--- ADD THIS
+    perMeal,
+  };
 
   function readPerMeal(key, idKey) {
     const cooldownEl = document.getElementById(

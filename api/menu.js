@@ -29,6 +29,13 @@ const DEFAULT_SETTINGS = {
   // HIP profile (high protein)
   hipAllowMeatInLunchB: true,
 
+  lunchAProteinLimits: {
+    enabled: false,
+    chicken: 3,
+    beef: 2,
+    fish: 1
+  },
+
   // Per-meal rules
   perMeal: {
     breakfast: { cooldownWeeks: 4, rotateByBase: false, uniqueByBaseInWeek: true },
@@ -191,6 +198,13 @@ function normalizeSettings_(raw) {
     tgt.uniqueByBaseInWeek = !!src.uniqueByBaseInWeek;
   });
 
+  const lRaw = s.lunchAProteinLimits || {};
+  base.lunchAProteinLimits = {
+    enabled: !!lRaw.enabled,
+    chicken: Number(lRaw.chicken) >= 0 ? Number(lRaw.chicken) : 3,
+    beef: Number(lRaw.beef) >= 0 ? Number(lRaw.beef) : 2,
+    fish: Number(lRaw.fish) >= 0 ? Number(lRaw.fish) : 1,
+  };
   return base;
 }
 
@@ -393,6 +407,14 @@ function getMealKeyFromSlot_(slot) {
   return "other";
 }
 
+function getProteinCategory_(proteinStr) {
+  const s = (proteinStr || "").toString().toLowerCase();
+  if (s.includes("chicken")) return "chicken";
+  if (s.includes("beef")) return "beef";
+  if (s.includes("fish") || s.includes("shrimp") || s.includes("salmon") || s.includes("tuna")) return "fish";
+  return "other";
+}
+
 // --- SLOT / VEG RULES (copied) ---
 
 function plateAllowedForSlot_(plate, slot, program, settings) {
@@ -512,7 +534,19 @@ function generateMenuForProgram_(menuFromUi, program, settings) {
   const currentWeek = getCurrentWeek_();
   const historyMaps = buildHistoryMaps_(platesAll);
   const isHip = program === "HIP";
-
+  const lunchA_counts = { chicken: 0, beef: 0, fish: 0 };
+  const limits = settings.lunchAProteinLimits || DEFAULT_SETTINGS.lunchAProteinLimits;
+  menuFromUi.forEach(row => {
+    if (row.isOff) return;
+    const pName = isHip ? row.hipPlateName : row.regularPlateName;
+    if (pName && row.slot === "Lunch A") {
+       const plate = platesAll.find(p => p.name === pName);
+       if (plate) {
+         const cat = getProteinCategory_(plate.protein);
+         if (lunchA_counts[cat] !== undefined) lunchA_counts[cat]++;
+       }
+    }
+  });
   let regPlateByName = {};
   if (isHip) {
     const platesREG = getBankPlatesForProgram_("REG");
@@ -615,6 +649,18 @@ function generateMenuForProgram_(menuFromUi, program, settings) {
         plateAllowedForSlot_(p, slot, program, settings) &&
         isPlateEligibleByCooldown_(p, slot, settings, currentWeek, historyMaps)
     );
+
+    if (slot === "Lunch A" && limits.enabled) {
+      candidates = candidates.filter(p => {
+        const cat = getProteinCategory_(p.protein);
+        // If it's not a tracked category (e.g. "Lentils"), allow it.
+        // If it IS tracked, check if we hit the limit.
+        if (lunchA_counts[cat] !== undefined) {
+           return lunchA_counts[cat] < limits[cat];
+        }
+        return true;
+      });
+    }
 
     // If nothing matches, we do NOT relax cooldown.
     // Just record a failure and leave the slot blank.
@@ -783,6 +829,11 @@ function generateMenuForProgram_(menuFromUi, program, settings) {
       row.hipPlateName = chosen.name;
     } else {
       row.regularPlateName = chosen.name;
+    }
+
+    if (slot === "Lunch A") {
+      const cat = getProteinCategory_(chosen.protein);
+      if (lunchA_counts[cat] !== undefined) lunchA_counts[cat]++;
     }
 
     const base = chosen.base || "";
@@ -963,7 +1014,8 @@ function validateMenuForProgram_(menu, program) {
   slotsOrder.forEach((s, i) => {
     slotIndex[s] = i;
   });
-
+  const lunchA_counts = { chicken: 0, beef: 0, fish: 0 };
+  const limits = settings.lunchAProteinLimits || DEFAULT_SETTINGS.lunchAProteinLimits;
   const sortedMenu = menu.slice().sort((a, b) => {
     const da = Number(a.dayIndex) || 0;
     const db = Number(b.dayIndex) || 0;
@@ -985,6 +1037,17 @@ function validateMenuForProgram_(menu, program) {
     if (!plateName) continue;
 
     const plate = plateByName[plateName];
+    if (slot === "Lunch A" && limits.enabled) {
+      const cat = getProteinCategory_(plate.protein);
+      if (lunchA_counts[cat] !== undefined) {
+        if (lunchA_counts[cat] >= limits[cat]) {
+           throw new Error(
+             `Menu error (${program}): Too many ${cat} meals in Lunch A. Limit is ${limits[cat]}.`
+           );
+        }
+        lunchA_counts[cat]++;
+      }
+    }
     if (!plate) {
       throw new Error(
         `Menu error (${program}): plate "${plateName}" ( ${dayLabel} – ${slot} ) not found or inactive.`
