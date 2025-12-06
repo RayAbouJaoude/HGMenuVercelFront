@@ -2,35 +2,34 @@
 
 /**
  * CONFIGURATION
- * We use a relative path. 
- * On Vercel, this maps naturally to api/menu.js.
- * On Netlify, we will use netlify.toml to rewrite this to /.netlify/functions/menu.
+ * Relative path maps to api/menu.js on Vercel
+ * or /.netlify/functions/menu on Netlify (via redirects)
  */
 const API_BASE_URL = "/api/menu";
 
 /**
- * Standardized API Fetcher
+ * Helper: Sleep for X milliseconds
  */
-async function _fetchApi(action, method = "GET", payload = null) {
-  // 1. Build URL with query params
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Standardized API Fetcher with Retry Logic
+ * Retries 5xx errors or network failures up to 3 times.
+ */
+async function _fetchApi(action, method = "GET", payload = null, retries = 3) {
+  // 1. Build URL
   const url = new URL(API_BASE_URL, window.location.origin);
-  
-  // We keep the 'action' pattern as it acts like a router for your monolithic backend
   if (action) {
     url.searchParams.append("action", action);
   }
-
-  // Cache buster for GET to prevent aggressive browser caching
   if (method === "GET") {
-    url.searchParams.append("_t", Date.now());
+    url.searchParams.append("_t", Date.now()); // Cache buster
   }
 
   // 2. Prepare Options
   const options = {
     method: method,
     headers: {
-      // MODERN STANDARD: We tell the server we are sending and accepting JSON.
-      // Vercel and Netlify functions handle this natively.
       "Content-Type": "application/json",
       "Accept": "application/json",
     },
@@ -40,38 +39,56 @@ async function _fetchApi(action, method = "GET", payload = null) {
     options.body = JSON.stringify(payload);
   }
 
-  // 3. Execute
-  try {
-    const response = await fetch(url, options);
+  // 3. Execute with Retry
+  for (let attempt = 0; attempt < retries; attempt++) {
+    try {
+      const response = await fetch(url, options);
 
-    // 4. Handle HTTP Errors (4xx, 5xx)
-    if (!response.ok) {
-      let errorMessage = response.statusText;
-      try {
-        // Try to parse a detailed error message from the backend JSON
-        const errorBody = await response.json();
-        if (errorBody.error) errorMessage = errorBody.error;
-      } catch (e) {
-        // Fallback to generic status text if JSON parse fails
+      // Success
+      if (response.ok) {
+        const json = await response.json();
+        return json.data !== undefined ? json.data : json;
       }
-      throw new Error(`Server Error (${response.status}): ${errorMessage}`);
+
+      // Handle HTTP Errors
+      // If 4xx (Client Error), do not retry. Throw immediately.
+      if (response.status >= 400 && response.status < 500) {
+        let errorMessage = response.statusText;
+        try {
+          const errorBody = await response.json();
+          if (errorBody.error) errorMessage = errorBody.error;
+        } catch (e) {}
+        throw new Error(`Client Error (${response.status}): ${errorMessage}`);
+      }
+
+      // If 5xx (Server Error), throw to trigger catch block and retry
+      throw new Error(`Server Error (${response.status})`);
+
+    } catch (err) {
+      const isLastAttempt = attempt === retries - 1;
+      
+      // If it's a client error (logic above), rethrow immediately
+      if (err.message.startsWith("Client Error")) {
+        console.error(`API Error [${action}]:`, err);
+        throw err;
+      }
+
+      // If we used up retries, or if it's a network error
+      if (isLastAttempt) {
+        console.error(`API Failed after ${retries} attempts [${action}]:`, err);
+        throw err;
+      }
+
+      // Wait before retrying (Exponential backoff: 1s, 2s, 4s...)
+      const delay = 1000 * Math.pow(2, attempt);
+      console.warn(`API Attempt ${attempt + 1} failed. Retrying in ${delay}ms...`);
+      await wait(delay);
     }
-
-    // 5. Success
-    const json = await response.json();
-    // Return .data if your backend wraps it, otherwise return the whole object
-    return json.data !== undefined ? json.data : json;
-
-  } catch (err) {
-    console.error(`API Error [${action}]:`, err);
-    throw err;
   }
 }
 
-// Public wrappers exposed to your other scripts
+// Public wrappers
 window.apiGet = (action, params = {}) => {
-  // If you need to append extra params to the URL, you could extend _fetchApi
-  // For now, we just pass the action.
   return _fetchApi(action, "GET");
 };
 
