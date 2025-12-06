@@ -1623,10 +1623,7 @@ function renderAndDownloadJpgFromExportData(data) {
   }
 
   container.appendChild(page);
-
-  // --- NEW LOGIC STARTS HERE ---
   
-  // 1. Define the capture function
   const doCapture = () => {
     html2canvas(page, {
       backgroundColor: "#ffffff", // Force white background (JPG doesn't support transparency)
@@ -1655,7 +1652,6 @@ function renderAndDownloadJpgFromExportData(data) {
     });
   };
 
-  // 2. Handle Background Image Loading
   if (data.backgroundUrl) {
     const bg = document.createElement("img");
     bg.style.position = "absolute";
