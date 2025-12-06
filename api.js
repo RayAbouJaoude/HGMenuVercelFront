@@ -5,17 +5,38 @@
 const SUPABASE_URL = "wtphmprdxoteopctkhym";
 const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Ind0cGhtcHJkeG90ZW9wY3RraHltIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjUwMjY2MTgsImV4cCI6MjA4MDYwMjYxOH0.AZBKGTh46urNf20FkmyHGyD19Rbm9xuO8XHyTWhOe3A";
 
-// Initialize Client
-const { createClient } = supabase;
-const db = createClient(SUPABASE_URL, SUPABASE_KEY);
+// --- INITIALIZATION ---
+let db = null;
+
+function initSupabase() {
+  if (typeof supabase === 'undefined') {
+    console.error("CRITICAL ERROR: Supabase SDK is not loaded. Check your HTML file.");
+    alert("System Error: Supabase SDK missing. See console.");
+    return null;
+  }
+  
+  if (!db) {
+    try {
+      const { createClient } = supabase;
+      db = createClient(SUPABASE_URL, SUPABASE_KEY);
+    } catch (err) {
+      console.error("Failed to initialize Supabase client:", err);
+      alert("Database connection failed. Check API Keys in api.js");
+    }
+  }
+  return db;
+}
 
 // --- INTERNAL LOGIC ---
 
 async function fetchState() {
+  const client = initSupabase();
+  if (!client) throw new Error("Database not initialized");
+
   // Fetch everything in parallel
   const [platesRes, stateRes] = await Promise.all([
-    db.from("plates").select("*").order("name"),
-    db.from("app_state").select("*"),
+    client.from("plates").select("*").order("name"),
+    client.from("app_state").select("*"),
   ]);
 
   if (platesRes.error) throw platesRes.error;
@@ -29,7 +50,7 @@ async function fetchState() {
     stateMap[row.key] = row.value;
   });
 
-  const settings = stateMap.settings || {}; // Logic to use defaults happens in UI if empty
+  const settings = stateMap.settings || {}; 
   const menu = stateMap.menu || [];
   const undo = stateMap.undo || null;
 
@@ -62,39 +83,38 @@ async function fetchState() {
 }
 
 async function saveSettings(settings) {
-  const { error } = await db.from("app_state").upsert({ key: "settings", value: settings });
+  const client = initSupabase();
+  const { error } = await client.from("app_state").upsert({ key: "settings", value: settings });
   if (error) throw error;
   return settings;
 }
 
 async function saveMenu(menu) {
-  const { error } = await db.from("app_state").upsert({ key: "menu", value: menu });
+  const client = initSupabase();
+  const { error } = await client.from("app_state").upsert({ key: "menu", value: menu });
   if (error) throw error;
   return true;
 }
 
 async function clearMenu() {
-  // Clear menu
-  // We don't delete the row, just empty the array
-  // Also delete undo
-  const { error: err1 } = await db.from("app_state").upsert({ key: "menu", value: [] });
-  const { error: err2 } = await db.from("app_state").delete().eq("key", "undo");
+  const client = initSupabase();
+  const { error: err1 } = await client.from("app_state").upsert({ key: "menu", value: [] });
+  const { error: err2 } = await client.from("app_state").delete().eq("key", "undo");
   
   if (err1) throw err1;
-  if (err2 && err2.code !== 'PGRST116') throw err2; // Ignore not found error
-  
+  if (err2 && err2.code !== 'PGRST116') throw err2; 
   return [];
 }
 
 async function applyMenu(menu) {
-  // 1. Get current plates state for Undo
-  const state = await fetchState();
+  const state = await fetchState(); // Reuse fetchState to get client & current data
+  const client = initSupabase();
+  
   const currentWeek = state.currentWeek;
   const plates = state.plates;
   const plateMap = {};
   plates.forEach(p => plateMap[p.name] = p);
 
-  // 2. Identify unique dishes used
   const dishes = new Set();
   menu.forEach(row => {
     if (!row.isOff) {
@@ -118,23 +138,20 @@ async function applyMenu(menu) {
     }
   });
 
-  // 3. Update DB (Sequential updates or upsert)
-  // Upsert is safer/faster for batch
   if (updates.length > 0) {
-    const { error } = await db.from("plates").upsert(updates, { onConflict: 'name' });
+    const { error } = await client.from("plates").upsert(updates, { onConflict: 'name' });
     if (error) throw error;
   }
 
-  // 4. Save Undo
   const undoObj = { week: currentWeek, updates: undoLog };
-  await db.from("app_state").upsert({ key: "undo", value: undoObj });
+  await client.from("app_state").upsert({ key: "undo", value: undoObj });
 
   return { currentWeek, updatedCount: updates.length };
 }
 
 async function undoMenu() {
-  // 1. Get Undo data
-  const { data, error } = await db.from("app_state").select("value").eq("key", "undo").single();
+  const client = initSupabase();
+  const { data, error } = await client.from("app_state").select("value").eq("key", "undo").single();
   if (error || !data) throw new Error("No undo available");
   
   const undo = data.value;
@@ -144,22 +161,19 @@ async function undoMenu() {
     occurrence: u.occurrence
   }));
 
-  // 2. Restore plates
   if (updates.length > 0) {
-    const { error: upErr } = await db.from("plates").upsert(updates, { onConflict: 'name' });
+    const { error: upErr } = await client.from("plates").upsert(updates, { onConflict: 'name' });
     if (upErr) throw upErr;
   }
 
-  // 3. Delete Undo key
-  await db.from("app_state").delete().eq("key", "undo");
+  await client.from("app_state").delete().eq("key", "undo");
 
-  // Recalculate week just for return value
   const state = await fetchState();
   return { currentWeek: state.currentWeek, restoredCount: updates.length };
 }
 
 async function addPlate(plate) {
-  // Map back to snake_case
+  const client = initSupabase();
   const row = {
     name: plate.name,
     base: plate.base,
@@ -175,19 +189,15 @@ async function addPlate(plate) {
     last_seen: 0,
     occurrence: 0
   };
-  const { error } = await db.from("plates").insert(row);
+  const { error } = await client.from("plates").insert(row);
   if (error) throw error;
   return true;
 }
 
 async function updatePlate(originalName, plate) {
-  // Update logic: we match by name. 
-  // NOTE: If you change the NAME, we need to handle ID. 
-  // Ideally we use ID, but for now we rely on Name as unique key in logic.
-  
-  // If name changed, we really should use ID, but assuming name is key for now:
+  const client = initSupabase();
   const row = {
-    name: plate.name, // If name changes, upsert might create new. Ideally we use ID.
+    name: plate.name,
     base: plate.base,
     family: plate.family,
     protein: plate.protein,
@@ -199,9 +209,7 @@ async function updatePlate(originalName, plate) {
     complexity: plate.complexity
   };
 
-  // If originalName !== plate.name, we technically need to update the row with originalName
-  // But Supabase update requires a WHERE.
-  const { error } = await db.from("plates")
+  const { error } = await client.from("plates")
     .update(row)
     .eq("name", originalName);
     
@@ -210,13 +218,13 @@ async function updatePlate(originalName, plate) {
 }
 
 async function setPlateActive(name, isActive) {
-  const { error } = await db.from("plates").update({ active: isActive }).eq("name", name);
+  const client = initSupabase();
+  const { error } = await client.from("plates").update({ active: isActive }).eq("name", name);
   if (error) throw error;
   return true;
 }
 
 // --- PUBLIC ROUTER ---
-// Maps the old string actions to the new DB functions
 
 const ACTIONS = {
   state: fetchState,
@@ -233,21 +241,20 @@ const ACTIONS = {
 
 async function _dispatch(action, body) {
   const act = String(action || "").toLowerCase();
-  // Find case-insensitive match
   const key = Object.keys(ACTIONS).find(k => k.toLowerCase() === act);
   
   if (!key) throw new Error("Unknown action: " + action);
   
   try {
-    const result = await ACTIONS[key](body);
-    return result; // Direct return, no { data: ... } wrapper needed for internal logic, but wrapper maintained below
+    return await ACTIONS[key](body);
   } catch (err) {
     console.error(err);
     throw err;
   }
 }
 
-// Global Wrappers
+// --- GLOBAL EXPORTS (Defined immediately to prevent "not defined" errors) ---
+
 window.apiGet = async (action) => {
   return await _dispatch(action, null);
 };
