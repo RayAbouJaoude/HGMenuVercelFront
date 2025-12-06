@@ -7,7 +7,21 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 
 const DEFAULT_SETTINGS = {
   days: 6,
-  slots: ["Breakfast", "Lunch A", "Lunch B", "Dinner", "Snack1", "Snack2"]
+  slots: ["Breakfast", "Lunch A", "Lunch B", "Dinner", "Snack1", "Snack2"],
+  allowMeatInLunchB: false,
+  hipAllowMeatInLunchB: true,
+  lunchAProteinLimits: {
+    enabled: false,
+    chicken: 3,
+    beef: 2,
+    fish: 1
+  },
+  perMeal: {
+    breakfast: { cooldownWeeks: 4, rotateByBase: false, uniqueByBaseInWeek: true },
+    lunch: { cooldownWeeks: 5, rotateByBase: true, uniqueByBaseInWeek: true },
+    dinner: { cooldownWeeks: 6, rotateByBase: false, uniqueByBaseInWeek: true },
+    snack2: { cooldownWeeks: 3, rotateByBase: false, uniqueByBaseInWeek: true },
+  },
 };
 
 // --- INITIALIZATION ---
@@ -55,14 +69,34 @@ async function fetchState() {
     stateMap[row.key] = row.value;
   });
 
-  const settings = stateMap.settings || {}; 
+  const rawSettings = stateMap.settings || {};
+  
+  // Deep-ish merge to ensure critical structures like perMeal exist
+  const settings = {
+    ...DEFAULT_SETTINGS,
+    ...rawSettings,
+    lunchAProteinLimits: {
+      ...DEFAULT_SETTINGS.lunchAProteinLimits,
+      ...(rawSettings.lunchAProteinLimits || {})
+    },
+    perMeal: {
+      ...DEFAULT_SETTINGS.perMeal,
+      ...(rawSettings.perMeal || {})
+    }
+  };
+  
+  // Ensure slots is a valid array
+  if (!Array.isArray(settings.slots) || settings.slots.length === 0) {
+    settings.slots = DEFAULT_SETTINGS.slots;
+  }
+
   let menu = stateMap.menu || [];
   const undo = stateMap.undo || null;
 
-  // --- RESTORED LOGIC: Build Skeleton if Menu is Empty ---
+  // Build Skeleton if Menu is Empty
   if (!menu.length) {
     const days = Number(settings.days) || DEFAULT_SETTINGS.days;
-    const slots = (settings.slots && settings.slots.length) ? settings.slots : DEFAULT_SETTINGS.slots;
+    const slots = settings.slots;
     
     for (let dayIndex = 1; dayIndex <= days; dayIndex++) {
       const dayLabel = "Day " + dayIndex;
@@ -78,7 +112,6 @@ async function fetchState() {
       }
     }
   }
-  // -------------------------------------------------------
 
   // Calc current week
   let maxSeen = 0;
@@ -126,7 +159,7 @@ async function clearMenu() {
   const client = initSupabase();
   // We explicitly save an empty array to DB, but handleSkeleton logic in fetchState 
   // will effectively regenerate the blank grid on next reload.
-  // Ideally, we return the blank grid immediately here.
+  // We return the blank grid immediately here.
   
   const { error: err1 } = await client.from("app_state").upsert({ key: "menu", value: [] });
   const { error: err2 } = await client.from("app_state").delete().eq("key", "undo");
@@ -134,7 +167,7 @@ async function clearMenu() {
   if (err1) throw err1;
   if (err2 && err2.code !== 'PGRST116') throw err2; 
   
-  // Return the skeleton immediately so UI updates without reload
+  // Fetch fresh state to generate the clean skeleton
   const state = await fetchState();
   return state.menu;
 }
