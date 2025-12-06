@@ -5,6 +5,11 @@
 const SUPABASE_URL = "https://wtphmprdxoteopctkhym.supabase.co";
 const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Ind0cGhtcHJkeG90ZW9wY3RraHltIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjUwMjY2MTgsImV4cCI6MjA4MDYwMjYxOH0.AZBKGTh46urNf20FkmyHGyD19Rbm9xuO8XHyTWhOe3A";
 
+const DEFAULT_SETTINGS = {
+  days: 6,
+  slots: ["Breakfast", "Lunch A", "Lunch B", "Dinner", "Snack1", "Snack2"]
+};
+
 // --- INITIALIZATION ---
 let db = null;
 
@@ -51,8 +56,29 @@ async function fetchState() {
   });
 
   const settings = stateMap.settings || {}; 
-  const menu = stateMap.menu || [];
+  let menu = stateMap.menu || [];
   const undo = stateMap.undo || null;
+
+  // --- RESTORED LOGIC: Build Skeleton if Menu is Empty ---
+  if (!menu.length) {
+    const days = Number(settings.days) || DEFAULT_SETTINGS.days;
+    const slots = (settings.slots && settings.slots.length) ? settings.slots : DEFAULT_SETTINGS.slots;
+    
+    for (let dayIndex = 1; dayIndex <= days; dayIndex++) {
+      const dayLabel = "Day " + dayIndex;
+      for (let s = 0; s < slots.length; s++) {
+        menu.push({ 
+          dayIndex, 
+          dayLabel, 
+          slot: slots[s], 
+          regularPlateName: "", 
+          hipPlateName: "", 
+          isOff: false 
+        });
+      }
+    }
+  }
+  // -------------------------------------------------------
 
   // Calc current week
   let maxSeen = 0;
@@ -98,16 +124,23 @@ async function saveMenu(menu) {
 
 async function clearMenu() {
   const client = initSupabase();
+  // We explicitly save an empty array to DB, but handleSkeleton logic in fetchState 
+  // will effectively regenerate the blank grid on next reload.
+  // Ideally, we return the blank grid immediately here.
+  
   const { error: err1 } = await client.from("app_state").upsert({ key: "menu", value: [] });
   const { error: err2 } = await client.from("app_state").delete().eq("key", "undo");
   
   if (err1) throw err1;
   if (err2 && err2.code !== 'PGRST116') throw err2; 
-  return [];
+  
+  // Return the skeleton immediately so UI updates without reload
+  const state = await fetchState();
+  return state.menu;
 }
 
 async function applyMenu(menu) {
-  const state = await fetchState(); // Reuse fetchState to get client & current data
+  const state = await fetchState(); 
   const client = initSupabase();
   
   const currentWeek = state.currentWeek;
@@ -253,7 +286,7 @@ async function _dispatch(action, body) {
   }
 }
 
-// --- GLOBAL EXPORTS (Defined immediately to prevent "not defined" errors) ---
+// --- GLOBAL EXPORTS ---
 
 window.apiGet = async (action) => {
   return await _dispatch(action, null);
