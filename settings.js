@@ -194,6 +194,18 @@ function readSettingsFromForm() {
     "settings-hip-allowMeatInLunchB"
   );
 
+  function readPerMeal(key, idKey) {
+    const cooldownEl = document.getElementById(`pm-${idKey}-cooldown`);
+    const rotateEl = document.getElementById(`pm-${idKey}-rotateByBase`);
+    const uniqueEl = document.getElementById(`pm-${idKey}-uniqueByBaseInWeek`);
+
+    return {
+      cooldownWeeks: cooldownEl ? Number(cooldownEl.value) || 0 : 0,
+      rotateByBase: !!(rotateEl && rotateEl.checked),
+      uniqueByBaseInWeek: !!(uniqueEl && uniqueEl.checked),
+    };
+  }
+
   const limEnabled = document.getElementById("settings-lunch-limits-enabled");
   const limChicken = document.getElementById("settings-limit-chicken");
   const limBeef = document.getElementById("settings-limit-beef");
@@ -214,24 +226,6 @@ function readSettingsFromForm() {
     lunchAProteinLimits, // <--- ADD THIS
     perMeal,
   };
-
-  function readPerMeal(key, idKey) {
-    const cooldownEl = document.getElementById(
-      `pm-${idKey}-cooldown`
-    );
-    const rotateEl = document.getElementById(
-      `pm-${idKey}-rotateByBase`
-    );
-    const uniqueEl = document.getElementById(
-      `pm-${idKey}-uniqueByBaseInWeek`
-    );
-
-    return {
-      cooldownWeeks: cooldownEl ? Number(cooldownEl.value) || 0 : 0,
-      rotateByBase: !!(rotateEl && rotateEl.checked),
-      uniqueByBaseInWeek: !!(uniqueEl && uniqueEl.checked),
-    };
-  }
 
   const perMeal = {
     breakfast: readPerMeal("breakfast", "breakfast"),
