@@ -1624,37 +1624,65 @@ function renderAndDownloadJpgFromExportData(data) {
 
   container.appendChild(page);
 
-  html2canvas(page, {
-    backgroundColor: null,
-    scale: 2,
-  })
+  // --- NEW LOGIC STARTS HERE ---
+  
+  // 1. Define the capture function
+  const doCapture = () => {
+    html2canvas(page, {
+      backgroundColor: "#ffffff", // Force white background (JPG doesn't support transparency)
+      scale: 2,
+      useCORS: true, // often needed for external images
+    })
     .then((canvas) => {
-      canvas.toBlob(
-        (blob) => {
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement("a");
+      canvas.toBlob((blob) => {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        const baseTitle = data.title || "Menu";
+        const fileTitle = data.program === "HIP" ? baseTitle + " - HIP" : baseTitle;
+        const fileName = fileTitle + ".jpg";
 
-          const baseTitle = data.title || "Menu";
-          const fileTitle =
-            data.program === "HIP" ? baseTitle + " - HIP" : baseTitle;
-
-          const fileName = fileTitle + ".jpg";
-
-          a.href = url;
-          a.download = fileName;
-          document.body.appendChild(a);
-          a.click();
-          a.remove();
-          URL.revokeObjectURL(url);
-        },
-        "image/jpeg",
-        0.95
-      );
+        a.href = url;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      }, "image/jpeg", 0.95);
     })
     .catch((err) => {
       console.error(err);
       setStatus("Error rendering JPG: " + err);
     });
+  };
+
+  // 2. Handle Background Image Loading
+  if (data.backgroundUrl) {
+    const bg = document.createElement("img");
+    bg.style.position = "absolute";
+    bg.style.top = "0";
+    bg.style.left = "0";
+    bg.style.width = "100%";
+    bg.style.height = "100%";
+    bg.style.objectFit = "cover";
+    bg.style.zIndex = "0";
+    
+    // Wait for load before capturing
+    bg.onload = () => {
+      doCapture(); 
+    };
+    
+    // Handle error (capture anyway without bg)
+    bg.onerror = () => {
+      console.warn("Background image failed to load");
+      doCapture();
+    };
+
+    bg.src = data.backgroundUrl;
+    page.appendChild(bg); // Append bg *after* setting up listeners
+  } else {
+    // No background? Capture immediately.
+    doCapture();
+  }
 }
 
 // === BOOT ===
