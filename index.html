@@ -21,7 +21,7 @@
 
     <main class="app-main">
       <section id="status" class="status">
-        Loading state from Supabase...
+        Loading state from Google Sheets...
       </section>
 
       <section id="summary" class="summary-card" hidden>
@@ -80,7 +80,7 @@
       </section>
     </main>
 
-    <!-- GLOBAL PLATE PICKER OVERLAY -->
+    <!-- GLOBAL PLATE PICKER OVERLAY (for mobile-friendly search + select) -->
     <div id="plate-picker-overlay" class="picker-overlay hidden" aria-hidden="true">
       <div class="picker-dialog" role="dialog" aria-modal="true">
         <div class="picker-header">
@@ -131,19 +131,14 @@
       </tr>
     </template>
 
-    <!-- 1. SUPABASE SDK (Essential) -->
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-
-    <!-- 2. Utils -->
+    <!-- Shared client utils -->
+    <script src="./api.js"></script>
     <script src="./utils.js"></script>
 
-    <!-- 3. API Adapter (Requires Supabase) -->
-    <script src="./api.js"></script>
-
-    <!-- 4. Libraries -->
+    <!-- html2canvas for JPG export -->
     <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
 
-    <!-- 5. App Logic -->
+    <!-- Page logic -->
     <script src="./script.js"></script>
 
     <!-- Hidden container for export rendering -->

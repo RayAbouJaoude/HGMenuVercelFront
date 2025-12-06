@@ -22,6 +22,8 @@
       <section id="status" class="status">Loading settings...</section>
 
       <section class="settings-section">
+
+
         <div class="settings-cards">
           <!-- Week structure -->
           <section class="settings-card">
@@ -30,7 +32,14 @@
               <div class="field-row">
                 <div class="field-group">
                   <label for="settings-days" class="field-label">Days per week</label>
-                  <input id="settings-days" type="number" min="1" max="7" class="field-input" autocomplete="off" />
+                  <input
+                    id="settings-days"
+                    type="number"
+                    min="1"
+                    max="7"
+                    class="field-input"
+                    autocomplete="off"
+                  />
                 </div>
               </div>
             </div>
@@ -45,7 +54,9 @@
                   <input type="checkbox" id="settings-reg-allowMeatInLunchB" />
                   <span>Allow meat in Lunch B</span>
                 </label>
-                <small class="field-help">When off, Lunch B is vegetarian only.</small>
+                <small class="field-help">
+                  When off, Lunch B is vegetarian only.
+                </small>
               </div>
             </div>
           </section>
@@ -59,7 +70,9 @@
                   <input type="checkbox" id="settings-hip-allowMeatInLunchB" />
                   <span>Allow meat in Lunch B</span>
                 </label>
-                <small class="field-help">HIP can have different Lunch B rules than Regular.</small>
+                <small class="field-help">
+                  HIP can have different Lunch B rules than Regular.
+                </small>
               </div>
             </div>
           </section>
@@ -76,18 +89,37 @@
                   </label>
                 </div>
               </div>
+
               <div class="field-row">
                 <div class="field-group">
                   <label for="settings-limit-chicken" class="field-label">Max Chicken</label>
-                  <input id="settings-limit-chicken" type="number" min="0" class="field-input" autocomplete="off" />
+                  <input
+                    id="settings-limit-chicken"
+                    type="number"
+                    min="0"
+                    class="field-input"
+                    autocomplete="off"
+                  />
                 </div>
                 <div class="field-group">
                   <label for="settings-limit-beef" class="field-label">Max Beef</label>
-                  <input id="settings-limit-beef" type="number" min="0" class="field-input" autocomplete="off" />
+                  <input
+                    id="settings-limit-beef"
+                    type="number"
+                    min="0"
+                    class="field-input"
+                    autocomplete="off"
+                  />
                 </div>
                 <div class="field-group">
                   <label for="settings-limit-fish" class="field-label">Max Fish/Shrimp</label>
-                  <input id="settings-limit-fish" type="number" min="0" class="field-input" autocomplete="off" />
+                  <input
+                    id="settings-limit-fish"
+                    type="number"
+                    min="0"
+                    class="field-input"
+                    autocomplete="off"
+                  />
                 </div>
               </div>
             </div>
@@ -96,7 +128,10 @@
           <!-- Per-meal rules -->
           <section class="settings-card">
             <h3>Per-meal rules</h3>
-            <p class="settings-card-hint">Cooldown is in weeks. You can rotate by plate name or by base.</p>
+            <p class="settings-card-hint">
+              Cooldown is in weeks. You can rotate by plate name or by base.
+            </p>
+
             <div class="settings-permeal-wrapper">
               <table class="settings-permeal-table">
                 <thead>
@@ -110,27 +145,102 @@
                 <tbody>
                   <tr>
                     <td class="settings-permeal-label">Breakfast</td>
-                    <td><input id="pm-breakfast-cooldown" type="number" min="0" class="field-input field-input-small" autocomplete="off" /></td>
-                    <td class="settings-permeal-check"><input id="pm-breakfast-rotateByBase" type="checkbox" /></td>
-                    <td class="settings-permeal-check"><input id="pm-breakfast-uniqueByBaseInWeek" type="checkbox" /></td>
+                    <td>
+                      <input
+                        id="pm-breakfast-cooldown"
+                        type="number"
+                        min="0"
+                        class="field-input field-input-small"
+                        autocomplete="off"
+                      />
+                    </td>
+                    <td class="settings-permeal-check">
+                      <input
+                        id="pm-breakfast-rotateByBase"
+                        type="checkbox"
+                      />
+                    </td>
+                    <td class="settings-permeal-check">
+                      <input
+                        id="pm-breakfast-uniqueByBaseInWeek"
+                        type="checkbox"
+                      />
+                    </td>
                   </tr>
+
                   <tr>
                     <td class="settings-permeal-label">Lunch</td>
-                    <td><input id="pm-lunch-cooldown" type="number" min="0" class="field-input field-input-small" autocomplete="off" /></td>
-                    <td class="settings-permeal-check"><input id="pm-lunch-rotateByBase" type="checkbox" /></td>
-                    <td class="settings-permeal-check"><input id="pm-lunch-uniqueByBaseInWeek" type="checkbox" /></td>
+                    <td>
+                      <input
+                        id="pm-lunch-cooldown"
+                        type="number"
+                        min="0"
+                        class="field-input field-input-small"
+                        autocomplete="off"
+                      />
+                    </td>
+                    <td class="settings-permeal-check">
+                      <input
+                        id="pm-lunch-rotateByBase"
+                        type="checkbox"
+                      />
+                    </td>
+                    <td class="settings-permeal-check">
+                      <input
+                        id="pm-lunch-uniqueByBaseInWeek"
+                        type="checkbox"
+                      />
+                    </td>
                   </tr>
+
                   <tr>
                     <td class="settings-permeal-label">Dinner</td>
-                    <td><input id="pm-dinner-cooldown" type="number" min="0" class="field-input field-input-small" autocomplete="off" /></td>
-                    <td class="settings-permeal-check"><input id="pm-dinner-rotateByBase" type="checkbox" /></td>
-                    <td class="settings-permeal-check"><input id="pm-dinner-uniqueByBaseInWeek" type="checkbox" /></td>
+                    <td>
+                      <input
+                        id="pm-dinner-cooldown"
+                        type="number"
+                        min="0"
+                        class="field-input field-input-small"
+                        autocomplete="off"
+                      />
+                    </td>
+                    <td class="settings-permeal-check">
+                      <input
+                        id="pm-dinner-rotateByBase"
+                        type="checkbox"
+                      />
+                    </td>
+                    <td class="settings-permeal-check">
+                      <input
+                        id="pm-dinner-uniqueByBaseInWeek"
+                        type="checkbox"
+                      />
+                    </td>
                   </tr>
+
                   <tr>
                     <td class="settings-permeal-label">Snack2</td>
-                    <td><input id="pm-snack2-cooldown" type="number" min="0" class="field-input field-input-small" autocomplete="off" /></td>
-                    <td class="settings-permeal-check"><input id="pm-snack2-rotateByBase" type="checkbox" /></td>
-                    <td class="settings-permeal-check"><input id="pm-snack2-uniqueByBaseInWeek" type="checkbox" /></td>
+                    <td>
+                      <input
+                        id="pm-snack2-cooldown"
+                        type="number"
+                        min="0"
+                        class="field-input field-input-small"
+                        autocomplete="off"
+                      />
+                    </td>
+                    <td class="settings-permeal-check">
+                      <input
+                        id="pm-snack2-rotateByBase"
+                        type="checkbox"
+                      />
+                    </td>
+                    <td class="settings-permeal-check">
+                      <input
+                        id="pm-snack2-uniqueByBaseInWeek"
+                        type="checkbox"
+                      />
+                    </td>
                   </tr>
                 </tbody>
               </table>
@@ -141,22 +251,21 @@
         <p id="settings-error" class="settings-error"></p>
 
         <div class="settings-actions">
-          <button id="settings-revert" class="btn btn-secondary btn-sm">Revert changes</button>
-          <button id="settings-save" class="btn btn-primary btn-sm">Save settings</button>
+          <button id="settings-revert" class="btn btn-secondary btn-sm">
+            Revert changes
+          </button>
+          <button id="settings-save" class="btn btn-primary btn-sm">
+            Save settings
+          </button>
         </div>
       </section>
     </main>
 
-    <!-- 1. SUPABASE SDK -->
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-
-    <!-- 2. Utils -->
+    <!-- Shared client utils -->
+    <script src="./api.js"></script>
     <script src="./utils.js"></script>
 
-    <!-- 3. API Adapter -->
-    <script src="./api.js"></script>
-
-    <!-- 4. Page logic -->
+    <!-- Page logic -->
     <script src="./settings.js"></script>
   </body>
 </html>
