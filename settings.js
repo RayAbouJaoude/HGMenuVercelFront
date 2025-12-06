@@ -174,11 +174,9 @@ function parseSlotsFromTextarea(text) {
 
 function readSettingsFromForm() {
   const daysInput = document.getElementById("settings-days");
-
   const days = daysInput ? Number(daysInput.value) || 6 : 6;
 
   // Keep the existing slots from the last loaded settings
-  // so they can't be edited from the UI.
   const slots =
     settingsState &&
     Array.isArray(settingsState.slots) &&
@@ -186,14 +184,10 @@ function readSettingsFromForm() {
       ? settingsState.slots
       : ["Breakfast", "Lunch A", "Lunch B", "Dinner", "Snack1", "Snack2"];
 
-  const regAllowMeat = document.getElementById(
-    "settings-reg-allowMeatInLunchB"
-  );
+  const regAllowMeat = document.getElementById("settings-reg-allowMeatInLunchB");
+  const hipAllowMeat = document.getElementById("settings-hip-allowMeatInLunchB");
 
-  const hipAllowMeat = document.getElementById(
-    "settings-hip-allowMeatInLunchB"
-  );
-
+  // Helper to read per-meal inputs
   function readPerMeal(key, idKey) {
     const cooldownEl = document.getElementById(`pm-${idKey}-cooldown`);
     const rotateEl = document.getElementById(`pm-${idKey}-rotateByBase`);
@@ -206,6 +200,15 @@ function readSettingsFromForm() {
     };
   }
 
+  // 1. DEFINE perMeal object FIRST
+  const perMeal = {
+    breakfast: readPerMeal("breakfast", "breakfast"),
+    lunch: readPerMeal("lunch", "lunch"),
+    dinner: readPerMeal("dinner", "dinner"),
+    snack2: readPerMeal("snack2", "snack2"),
+  };
+
+  // 2. DEFINE limits object
   const limEnabled = document.getElementById("settings-lunch-limits-enabled");
   const limChicken = document.getElementById("settings-limit-chicken");
   const limBeef = document.getElementById("settings-limit-beef");
@@ -215,31 +218,17 @@ function readSettingsFromForm() {
     enabled: !!(limEnabled && limEnabled.checked),
     chicken: limChicken ? Number(limChicken.value) : 3,
     beef: limBeef ? Number(limBeef.value) : 2,
-    fish: limFish ? Number(limFish.value) : 1, // Covers Fish OR Shrimp
+    fish: limFish ? Number(limFish.value) : 1,
   };
 
+  // 3. RETURN everything at once
   return {
     days,
     slots,
     allowMeatInLunchB: !!(regAllowMeat && regAllowMeat.checked),
     hipAllowMeatInLunchB: !!(hipAllowMeat && hipAllowMeat.checked),
-    lunchAProteinLimits, // <--- ADD THIS
-    perMeal,
-  };
-
-  const perMeal = {
-    breakfast: readPerMeal("breakfast", "breakfast"),
-    lunch: readPerMeal("lunch", "lunch"),
-    dinner: readPerMeal("dinner", "dinner"),
-    snack2: readPerMeal("snack2", "snack2"),
-  };
-
-  return {
-    days,
-    slots,
-    allowMeatInLunchB: !!(regAllowMeat && regAllowMeat.checked),
-    hipAllowMeatInLunchB: !!(hipAllowMeat && hipAllowMeat.checked),
-    perMeal,
+    lunchAProteinLimits,
+    perMeal, 
   };
 }
 
