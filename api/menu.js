@@ -2,13 +2,14 @@
 import { handleApiRequest } from '../lib/backend';
 
 export default async function handler(req, res) {
-  const { action } = req.query;
-  const method = req.method;
-  const body = req.body || {};
-  const query = req.query;
+  // Parse body safely (Vercel sometimes gives string, sometimes object)
+  let body = req.body || {};
+  if (typeof body === 'string') {
+    try { body = JSON.parse(body); } catch (e) {}
+  }
 
-  // Delegate to core library
-  const result = await handleApiRequest(action, method, body, query);
+  // Use req.query.action
+  const result = await handleApiRequest(req.query.action, body, req.query);
 
   res.status(result.statusCode).json(result.body);
 }
