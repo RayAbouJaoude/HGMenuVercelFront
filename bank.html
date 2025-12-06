@@ -21,6 +21,7 @@
 
     <main class="app-main">
       <section class="card">
+
         <div id="status" class="status">Loading plate bank...</div>
 
         <section class="bank-summary" id="bank-summary">
@@ -55,9 +56,7 @@
             <!-- Row 2: Protein / Carb -->
             <div class="field-row">
               <div class="field-group">
-                <label class="field-label" for="bank-filter-protein"
-                  >Protein</label
-                >
+                <label class="field-label" for="bank-filter-protein">Protein</label>
                 <input
                   id="bank-filter-protein"
                   type="text"
@@ -82,22 +81,16 @@
               <label class="field-label" for="bank-filter-veg">
                 Vegetarian
               </label>
-              <select
-                id="bank-filter-veg"
-                class="field-input"
-                style="max-width: 170px"
-              >
+              <select id="bank-filter-veg" class="field-input" style="max-width: 170px">
                 <option value="all">All</option>
                 <option value="veg">Vegetarian only</option>
                 <option value="nonveg">Non-vegetarian only</option>
               </select>
 
-              <label class="field-label" for="bank-filter-meal"> Meal </label>
-              <select
-                id="bank-filter-meal"
-                class="field-input"
-                style="max-width: 170px"
-              >
+              <label class="field-label" for="bank-filter-meal">
+                Meal
+              </label>
+              <select id="bank-filter-meal" class="field-input" style="max-width: 170px">
                 <option value="">All meals</option>
                 <option value="breakfast">Breakfast</option>
                 <option value="lunch">Lunch</option>
@@ -119,6 +112,7 @@
           </div>
         </section>
 
+
         <div id="bank-list" class="bank-list">
           <!-- plate rows rendered by bank.js -->
         </div>
@@ -127,9 +121,6 @@
 
     <!-- Shared backend client -->
     <script src="./api.js"></script>
-
-    <!-- Shared utils (DOM helpers, mobile tweaks) -->
-    <script src="./utils.js"></script>
 
     <!-- Page logic -->
     <script src="./bank.js"></script>
