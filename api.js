@@ -1,82 +1,80 @@
 // api.js
-// Shared helpers for talking to the Apps Script backend.
 
-// === CONFIG: your Apps Script backend URL Production===
-const APPS_SCRIPT_BASE = "/api/menu";
+/**
+ * CONFIGURATION
+ * We use a relative path. 
+ * On Vercel, this maps naturally to api/menu.js.
+ * On Netlify, we will use netlify.toml to rewrite this to /.netlify/functions/menu.
+ */
+const API_BASE_URL = "/api/menu";
 
-// Simple GET: ?action=... (+ optional params)
-async function apiGet(action, params) {
-  const allParams = Object.assign({ action }, params || {});
+/**
+ * Standardized API Fetcher
+ */
+async function _fetchApi(action, method = "GET", payload = null) {
+  // 1. Build URL with query params
+  const url = new URL(API_BASE_URL, window.location.origin);
   
-  // CACHE BUSTER: Add current time so browser always fetches fresh data
-  allParams['_t'] = Date.now(); 
+  // We keep the 'action' pattern as it acts like a router for your monolithic backend
+  if (action) {
+    url.searchParams.append("action", action);
+  }
 
-  const queryString = Object.entries(allParams)
-    .map(([key, value]) => {
-      return (
-        encodeURIComponent(key) +
-        "=" +
-        encodeURIComponent(value == null ? "" : String(value))
-      );
-    })
-    .join("&");
+  // Cache buster for GET to prevent aggressive browser caching
+  if (method === "GET") {
+    url.searchParams.append("_t", Date.now());
+  }
 
-  const url = `${APPS_SCRIPT_BASE}?${queryString}`;
+  // 2. Prepare Options
+  const options = {
+    method: method,
+    headers: {
+      // MODERN STANDARD: We tell the server we are sending and accepting JSON.
+      // Vercel and Netlify functions handle this natively.
+      "Content-Type": "application/json",
+      "Accept": "application/json",
+    },
+  };
 
-  let res;
+  if (payload) {
+    options.body = JSON.stringify(payload);
+  }
+
+  // 3. Execute
   try {
-    res = await fetch(url);
+    const response = await fetch(url, options);
+
+    // 4. Handle HTTP Errors (4xx, 5xx)
+    if (!response.ok) {
+      let errorMessage = response.statusText;
+      try {
+        // Try to parse a detailed error message from the backend JSON
+        const errorBody = await response.json();
+        if (errorBody.error) errorMessage = errorBody.error;
+      } catch (e) {
+        // Fallback to generic status text if JSON parse fails
+      }
+      throw new Error(`Server Error (${response.status}): ${errorMessage}`);
+    }
+
+    // 5. Success
+    const json = await response.json();
+    // Return .data if your backend wraps it, otherwise return the whole object
+    return json.data !== undefined ? json.data : json;
+
   } catch (err) {
-    console.error("Network error calling backend (GET)", err);
-    throw new Error("Failed to reach backend (GET).");
+    console.error(`API Error [${action}]:`, err);
+    throw err;
   }
-
-  const text = await res.text();
-
-  let json;
-  try {
-    json = JSON.parse(text);
-  } catch (e) {
-    console.error("Non-JSON response from backend (GET):", text);
-    throw new Error("Invalid JSON from backend: " + text.slice(0, 200));
-  }
-
-  if (!json.ok) {
-    throw new Error(json.error || "Unknown error from backend");
-  }
-
-  return json.data;
 }
 
-// Simple POST: ?action=... with JSON body (no custom headers to avoid CORS preflight)
-async function apiPost(action, body) {
-  const url = `${APPS_SCRIPT_BASE}?action=${encodeURIComponent(action)}`;
+// Public wrappers exposed to your other scripts
+window.apiGet = (action, params = {}) => {
+  // If you need to append extra params to the URL, you could extend _fetchApi
+  // For now, we just pass the action.
+  return _fetchApi(action, "GET");
+};
 
-  let res;
-  try {
-    res = await fetch(url, {
-      method: "POST",
-      // IMPORTANT: no custom headers here, so the request is a "simple" POST
-      body: JSON.stringify(body || {}),
-    });
-  } catch (err) {
-    console.error("Network error calling backend (POST)", err);
-    throw new Error("Failed to reach backend (POST).");
-  }
-
-  const text = await res.text();
-
-  let json;
-  try {
-    json = JSON.parse(text);
-  } catch (e) {
-    console.error("Non-JSON response from backend (POST):", text);
-    throw new Error("Invalid JSON from backend: " + text.slice(0, 200));
-  }
-
-  if (!json.ok) {
-    throw new Error(json.error || "Unknown error from backend");
-  }
-
-  return json.data;
-}
+window.apiPost = (action, body) => {
+  return _fetchApi(action, "POST", body);
+};
