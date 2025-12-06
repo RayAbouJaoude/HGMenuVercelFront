@@ -225,52 +225,6 @@ function getEligibleOptions(profile, dayIndex, slot) {
     historyMaps
   );
 }
-function autoFillSnack1Blanks(menu) {
-  if (!Array.isArray(menu) || !appState) return menu;
-
-  // Work against a reference menu array (typically the one we just got from backend generate).
-  const updated = menu;
-
-  // Temporarily switch appState.menu so eligibility logic sees this new menu.
-  const originalMenu = appState.menu;
-  appState.menu = updated;
-
-  try {
-    updated.forEach((row) => {
-      if (!row || row.isOff) return;
-
-      const slot = (row.slot || "").toString();
-      const slotLower = slot.toLowerCase();
-      if (!slotLower.includes("snack1")) return;
-
-      const dayIndex = Number(row.dayIndex) || 1;
-
-      // Fill REG if blank
-      if (!row.regularPlateName) {
-        const regOptions = getEligibleOptions("REG", dayIndex, slot) || [];
-        if (regOptions.length > 0 && regOptions[0] && regOptions[0].name) {
-          row.regularPlateName = regOptions[0].name;
-        }
-      }
-
-      // Fill HIP if blank
-      if (!row.hipPlateName) {
-        const hipOptions = getEligibleOptions("HIP", dayIndex, slot) || [];
-        if (hipOptions.length > 0 && hipOptions[0] && hipOptions[0].name) {
-          row.hipPlateName = hipOptions[0].name;
-        }
-      }
-    });
-  } finally {
-    // Restore whatever menu the app state had before.
-    appState.menu = originalMenu;
-  }
-
-  return updated;
-}
-
-
-
 
 // === PLATE PICKER (overlay with search) ===
 
@@ -688,7 +642,7 @@ function wireControls() {
   if (exportHipBtn) exportHipBtn.addEventListener("click", handleExportHip);
 }
 
-// === LOCAL ELIGIBLE MAP LOGIC (ported from backend) ===
+// === LOCAL LOGIC (Validation, Cooldowns, Generation) ===
 
 function getMealKeyFromSlot_(slot) {
   const s = (slot || '').toString().toLowerCase();
@@ -718,10 +672,18 @@ function getMealKeysFromMealStringMulti_(mealStr) {
   return Array.from(keys);
 }
 
+function getProteinCategory_(proteinStr) {
+  const s = (proteinStr || "").toString().toLowerCase();
+  if (s.includes("chicken")) return "chicken";
+  if (s.includes("beef")) return "beef";
+  if (s.includes("fish") || s.includes("shrimp") || s.includes("salmon") || s.includes("tuna")) return "fish";
+  return "other";
+}
+
 function buildHistoryMaps_(plates) {
   const plateLastSeen = {};
-  const baseLastSeenByMeal = {};   // kept for backward compatibility if needed
-  const baseLastSeenGlobal = {};   // NEW – per base across all meals in this program
+  const baseLastSeenByMeal = {};
+  const baseLastSeenGlobal = {};
 
   (plates || []).forEach(p => {
     const name = p.name;
@@ -750,27 +712,23 @@ function buildHistoryMaps_(plates) {
 }
 
 function isPlateEligibleByCooldown_(plate, slot, settings, currentWeek, historyMaps) {
-  // Snack1 stays "free"
   const slotMealKey = getMealKeyFromSlot_(slot);
   if (slotMealKey === 'snack1') return true;
 
   const { plateLastSeen, baseLastSeenGlobal } = historyMaps;
-
-  // Figure out which meals this plate participates in (for this program)
   const mealKeys = getMealKeysFromMealStringMulti_(plate.meal || '');
 
   let cooldown = 0;
   let rotateByBase = false;
 
   mealKeys.forEach(mKey => {
-    if (mKey === 'snack1') return; // don't let Snack1 settings affect rotation
+    if (mKey === 'snack1') return;
     const cfg = settings.perMeal[mKey] || {};
     const cd = Number(cfg.cooldownWeeks) || 0;
     if (cd > cooldown) {
       cooldown = cd;
       rotateByBase = !!cfg.rotateByBase;
     } else if (cd === cooldown && cd > 0) {
-      // if equal cooldown, OR the rotateByBase flag for safety
       rotateByBase = rotateByBase || !!cfg.rotateByBase;
     }
   });
@@ -778,7 +736,6 @@ function isPlateEligibleByCooldown_(plate, slot, settings, currentWeek, historyM
   if (cooldown <= 0) return true;
 
   let lastSeenKey = 0;
-
   if (rotateByBase) {
     const base = plate.base || '';
     lastSeenKey = base ? Number(baseLastSeenGlobal[base] || 0) : 0;
@@ -855,7 +812,6 @@ function buildEligibleListForSlot_(
     if (row.isOff) return;
 
     if (d === dayIndex && rowSlot === slot) {
-      // don't count this cell as "already used" when computing its own options
       return;
     }
 
@@ -938,7 +894,6 @@ function buildEligibleListForSlot_(
   }));
 }
 
-
 function getProgramPlatesLocal(program, allPlates) {
   const isHip = (program === "HIP");
   const result = [];
@@ -953,6 +908,212 @@ function getProgramPlatesLocal(program, allPlates) {
   return result;
 }
 
+// === GENERATION LOGIC (PORTED FROM BACKEND) ===
+
+function generateMenuForProgram_(menu, program, settings, allPlates, currentWeek) {
+  const platesAll = getProgramPlatesLocal(program, allPlates);
+  if (!platesAll.length) {
+    if (program === "HIP") return menu;
+    throw new Error("No active plates for program " + program);
+  }
+
+  // Pre-calculate history maps for generation
+  const historyMaps = buildHistoryMaps_(platesAll);
+
+  // Limits
+  const lunchA_counts = { chicken: 0, beef: 0, fish: 0 };
+  const limits = settings.lunchAProteinLimits || { enabled: false, chicken: 3, beef: 2, fish: 1 };
+  const isHip = program === "HIP";
+
+  // Pre-scan existing filled slots in this program to populate usage counts
+  const usedBasesByMeal = { breakfast: new Set(), lunch: new Set(), dinner: new Set(), snack1: new Set(), snack2: new Set(), other: new Set() };
+  const usedPlatesByMeal = { breakfast: new Set(), lunch: new Set(), dinner: new Set(), snack1: new Set(), snack2: new Set(), other: new Set() };
+  const usedPlatesGlobal = new Set();
+  
+  // Also track REG plate reference for HIP matching if needed
+  let regPlateByName = {};
+  if (isHip) {
+    const platesREG = getProgramPlatesLocal("REG", allPlates);
+    platesREG.forEach((p) => { regPlateByName[p.name] = p; });
+  }
+
+  menu.forEach(row => {
+    if (row.isOff) return;
+    const pName = isHip ? row.hipPlateName : row.regularPlateName;
+    if (pName) {
+      // Update limits
+      if (row.slot === "Lunch A") {
+        const plate = platesAll.find(p => p.name === pName);
+        if (plate) {
+          const cat = getProteinCategory_(plate.protein);
+          if (lunchA_counts[cat] !== undefined) lunchA_counts[cat]++;
+        }
+      }
+      
+      // Update uniqueness trackers
+      const plate = platesAll.find(p => p.name === pName);
+      if (plate) {
+         const mealKey = getMealKeyFromSlot_(row.slot);
+         const base = plate.base || "";
+         const mealCfg = settings.perMeal[mealKey] || { uniqueByBaseInWeek: false };
+         usedPlatesGlobal.add(plate.name);
+         if (mealCfg.uniqueByBaseInWeek && mealKey !== "snack1") usedBasesByMeal[mealKey].add(base);
+         else usedPlatesByMeal[mealKey].add(plate.name);
+      }
+    }
+  });
+
+  // Loop through menu and fill blanks
+  for (let i = 0; i < menu.length; i++) {
+    const row = menu[i];
+    if (row.isOff) continue;
+    const existingName = isHip ? row.hipPlateName : row.regularPlateName;
+    if (existingName) continue;
+
+    const { slot } = row;
+    const mealKey = getMealKeyFromSlot_(slot);
+    const rawMealCfg = settings.perMeal[mealKey] || {};
+    const mealCfg = {
+      cooldownWeeks: Number(rawMealCfg.cooldownWeeks) || 0,
+      rotateByBase: !!rawMealCfg.rotateByBase,
+      uniqueByBaseInWeek: mealKey === "snack1" ? false : !!rawMealCfg.uniqueByBaseInWeek,
+    };
+
+    // Filter candidates
+    let candidates = platesAll.filter((p) =>
+        plateAllowedForSlot_(p, slot, program, settings) &&
+        isPlateEligibleByCooldown_(p, slot, settings, currentWeek, historyMaps)
+    );
+
+    // Filter by Lunch A limits
+    if (slot === "Lunch A" && limits.enabled) {
+      candidates = candidates.filter(p => {
+        const cat = getProteinCategory_(p.protein);
+        if (lunchA_counts[cat] !== undefined) return lunchA_counts[cat] < limits[cat];
+        return true;
+      });
+    }
+
+    if (!candidates.length) continue;
+
+    // Filter by uniqueness (Global)
+    let filtered = candidates;
+    if (mealKey !== "snack1") filtered = candidates.filter((p) => !usedPlatesGlobal.has(p.name));
+    
+    if (!filtered.length) continue;
+
+    const usedBaseSet = usedBasesByMeal[mealKey];
+    const usedPlateSet = usedPlatesByMeal[mealKey];
+
+    // Filter by uniqueness (Base or Plate per meal type)
+    let filteredUnique = filtered.filter((p) => {
+      const base = p.base || "";
+      if (mealCfg.uniqueByBaseInWeek && mealKey !== "snack1") return !usedBaseSet.has(base);
+      else return !usedPlateSet.has(p.name);
+    });
+
+    if (!filteredUnique.length) continue;
+
+    // Simple randomization
+    const chosen = filteredUnique[Math.floor(Math.random() * filteredUnique.length)];
+    if (!chosen) continue;
+
+    // Assign
+    if (isHip) row.hipPlateName = chosen.name;
+    else row.regularPlateName = chosen.name;
+
+    // Update trackers
+    if (slot === "Lunch A") {
+      const cat = getProteinCategory_(chosen.protein);
+      if (lunchA_counts[cat] !== undefined) lunchA_counts[cat]++;
+    }
+
+    const base = chosen.base || "";
+    if (mealKey !== "snack1") {
+      if (mealCfg.uniqueByBaseInWeek) usedBasesByMeal[mealKey].add(base);
+      else usedPlatesByMeal[mealKey].add(chosen.name);
+      usedPlatesGlobal.add(chosen.name);
+    }
+  }
+
+  return menu;
+}
+
+function generateMenuLocal_(currentMenu, settings, allPlates) {
+  const days = Number(settings.days) || 6;
+  const slots = (settings.slots && settings.slots.length) ? settings.slots : DEFAULT_SLOTS;
+  const currentWeek = Number(appState.currentWeek) || 0;
+
+  // 1. Build skeleton if needed
+  let menu = [];
+  if (Array.isArray(currentMenu) && currentMenu.length) {
+    // copy to avoid mutation of state directly until done
+    menu = currentMenu.map(row => ({...row}));
+  } else {
+    for (let dayIndex = 1; dayIndex <= days; dayIndex++) {
+      const dayLabel = "Day " + dayIndex;
+      for (let s = 0; s < slots.length; s++) {
+        menu.push({ dayIndex, dayLabel, slot: slots[s], regularPlateName: "", hipPlateName: "", isOff: false });
+      }
+    }
+  }
+
+  // 2. Sync Logic (if Reg chosen but HIP empty, copy if allowed)
+  const syncSlots = ["Breakfast", "Lunch A", "Snack1", "Snack2"];
+  const platesREG = getProgramPlatesLocal("REG", allPlates);
+  const platesHIP = getProgramPlatesLocal("HIP", allPlates);
+  const regNameSet = new Set(platesREG.map((p) => p.name));
+  const hipNameSet = new Set(platesHIP.map((p) => p.name));
+
+  menu.forEach((row) => {
+    if (row.isOff) return;
+    // Validate existing names against bank
+    if (row.regularPlateName && !regNameSet.has(row.regularPlateName)) row.regularPlateName = "";
+    if (row.hipPlateName && !hipNameSet.has(row.hipPlateName)) row.hipPlateName = "";
+
+    if (!syncSlots.includes(row.slot)) return;
+    if (row.regularPlateName && !row.hipPlateName && hipNameSet.has(row.regularPlateName)) {
+      row.hipPlateName = row.regularPlateName;
+    }
+    else if (!row.regularPlateName && row.hipPlateName && regNameSet.has(row.hipPlateName)) {
+      row.regularPlateName = row.hipPlateName;
+    }
+  });
+
+  // 3. Generate REG
+  menu = generateMenuForProgram_(menu, "REG", settings, allPlates, currentWeek);
+
+  // 4. Generate HIP
+  menu = generateMenuForProgram_(menu, "HIP", settings, allPlates, currentWeek);
+
+  // 5. Fill Snacks (if still empty)
+  // Logic: "Snack1 stays free" means validation cooldowns don't block it, 
+  // but generator should still fill it if empty.
+  const fillSnacks = (program) => {
+    const platesAll = getProgramPlatesLocal(program, allPlates);
+    const historyMaps = buildHistoryMaps_(platesAll);
+    menu.forEach(row => {
+      if (row.isOff) return;
+      if (!row.slot.toLowerCase().includes('snack1')) return;
+      const currentVal = program === 'REG' ? row.regularPlateName : row.hipPlateName;
+      if (currentVal) return;
+
+      const candidates = platesAll.filter(p => 
+        plateAllowedForSlot_(p, row.slot, program, settings) &&
+        isPlateEligibleByCooldown_(p, row.slot, settings, currentWeek, historyMaps)
+      );
+      if (candidates.length > 0) {
+        const chosen = candidates[Math.floor(Math.random() * candidates.length)];
+        if (program === 'REG') row.regularPlateName = chosen.name;
+        else row.hipPlateName = chosen.name;
+      }
+    });
+  };
+  fillSnacks("REG");
+  fillSnacks("HIP");
+
+  return menu;
+}
 
 
 function initializeDerivedState() {
@@ -1056,16 +1217,18 @@ async function loadState() {
 async function handleGenerate() {
   await withButtonBusy("btn-generate", "Generating...", async () => {
     try {
-      setStatus("Generating menu (backend rules)...");
+      setStatus("Generating menu (client-side rules)...");
       const currentMenu = (appState && appState.menu) || [];
+      const settings = (appState && appState.settings) || {};
+      const allPlates = (appState && appState.plates) || [];
       
-      // The backend now handles ALL filling, including Snacks.
-      // We accept the result as the single source of truth.
-      const newMenu = await apiPost("generatemenu", { menu: currentMenu });
+      // Run generation locally
+      const newMenu = generateMenuLocal_(currentMenu, settings, allPlates);
 
       if (!appState) appState = {};
       appState.menu = newMenu;
 
+      // Save the result to backend
       await saveMenu();
 
       renderMenu();
