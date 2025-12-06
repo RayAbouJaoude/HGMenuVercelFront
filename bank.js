@@ -80,6 +80,16 @@ function setupMobileInputTweaks() {
   observer.observe(document.body, { childList: true, subtree: true });
 }
 
+// Utility: Debounce
+function debounce(func, wait) {
+  let timeout;
+  return function (...args) {
+    const context = this;
+    clearTimeout(timeout);
+    timeout = setTimeout(() => func.apply(context, args), wait);
+  };
+}
+
 
 // Filter state
 const bankFilters = {
@@ -134,38 +144,41 @@ function wireBankControls() {
   const mealSelect = document.getElementById("bank-filter-meal");
   const addBtn = document.getElementById("bank-add-plate");
 
+  // Debounced Render function
+  const debouncedRender = debounce(() => renderBankList(), 300);
+
   if (nameInput) {
     nameInput.addEventListener("input", (e) => {
       bankFilters.name = (e.target.value || "").trim().toLowerCase();
-      renderBankList();
+      debouncedRender();
     });
   }
 
   if (baseInput) {
     baseInput.addEventListener("input", (e) => {
       bankFilters.base = (e.target.value || "").trim().toLowerCase();
-      renderBankList();
+      debouncedRender();
     });
   }
 
   if (proteinInput) {
     proteinInput.addEventListener("input", (e) => {
       bankFilters.protein = (e.target.value || "").trim().toLowerCase();
-      renderBankList();
+      debouncedRender();
     });
   }
 
   if (carbInput) {
     carbInput.addEventListener("input", (e) => {
       bankFilters.carb = (e.target.value || "").trim().toLowerCase();
-      renderBankList();
+      debouncedRender();
     });
   }
 
   if (vegSelect) {
     vegSelect.addEventListener("change", (e) => {
       bankFilters.veg = e.target.value || "all";
-      renderBankList();
+      renderBankList(); // No need to debounce select
     });
   }
 
@@ -271,7 +284,8 @@ function applyBankFilters(plates) {
 
 function renderBankList() {
   const container = document.getElementById("bank-list");
-  if (!container) return;
+  const template = document.getElementById("bank-item-template");
+  if (!container || !template) return;
 
   const plates = (bankState && bankState.plates) || [];
   const filtered = applyBankFilters(plates);
@@ -287,136 +301,61 @@ function renderBankList() {
   }
 
   filtered.forEach((plate) => {
-    const item = document.createElement("article");
-    item.className = "bank-item";
+    // Clone template
+    const clone = template.content.cloneNode(true);
+    const item = clone.querySelector(".bank-item");
+
     if (!plate.active) {
       item.classList.add("bank-item-inactive");
     }
 
     // Header
-    const header = document.createElement("div");
-    header.className = "bank-item-header";
+    clone.querySelector(".bank-item-name").textContent = plate.name || "(unnamed)";
+    clone.querySelector(".bank-item-pill").textContent = plate.active ? "Active" : "Inactive";
 
-    const titleRow = document.createElement("div");
-    titleRow.className = "bank-item-title-row";
-
-    const nameEl = document.createElement("h3");
-    nameEl.className = "bank-item-name";
-    nameEl.textContent = plate.name || "(unnamed)";
-    titleRow.appendChild(nameEl);
-
-    const statusPill = document.createElement("span");
-    statusPill.className = "bank-item-pill";
-    statusPill.textContent = plate.active ? "Active" : "Inactive";
-    titleRow.appendChild(statusPill);
-
-    header.appendChild(titleRow);
-
-    // Tags row
-    const tagsRow = document.createElement("div");
-    tagsRow.className = "bank-item-tags";
-    let hasTags = false;
-
-    if (plate.vegetarian) {
-      const tag = document.createElement("span");
-      tag.className = "bank-tag bank-tag-veg";
-      tag.textContent = "Vegetarian";
-      tagsRow.appendChild(tag);
-      hasTags = true;
-    }
-
-    if (plate.mealRegular) {
+    // Tags
+    const tagsContainer = clone.querySelector(".bank-item-tags");
+    
+    // Helper to create tag
+    const addTag = (text, isVeg = false) => {
       const tag = document.createElement("span");
       tag.className = "bank-tag";
-      tag.textContent = "REG: " + plate.mealRegular;
-      tagsRow.appendChild(tag);
-      hasTags = true;
+      if (isVeg) tag.classList.add("bank-tag-veg");
+      tag.textContent = text;
+      tagsContainer.appendChild(tag);
+    };
+
+    if (plate.vegetarian) addTag("Vegetarian", true);
+    if (plate.mealRegular) addTag("REG: " + plate.mealRegular);
+    if (plate.hipMeal) addTag("HIP: " + plate.hipMeal);
+    if (plate.costTier) addTag("Cost: " + plate.costTier);
+    if (plate.complexity) addTag("Complexity: " + plate.complexity);
+
+    if (!tagsContainer.hasChildNodes()) {
+      tagsContainer.style.display = 'none'; // hide empty row
     }
 
-    if (plate.hipMeal) {
-      const tag = document.createElement("span");
-      tag.className = "bank-tag";
-      tag.textContent = "HIP: " + plate.hipMeal;
-      tagsRow.appendChild(tag);
-      hasTags = true;
-    }
-
-    if (plate.costTier) {
-      const tag = document.createElement("span");
-      tag.className = "bank-tag";
-      tag.textContent = "Cost: " + plate.costTier;
-      tagsRow.appendChild(tag);
-      hasTags = true;
-    }
-
-    if (plate.complexity) {
-      const tag = document.createElement("span");
-      tag.className = "bank-tag";
-      tag.textContent = "Complexity: " + plate.complexity;
-      tagsRow.appendChild(tag);
-      hasTags = true;
-    }
-
-    // Only append tags row if it actually has content
-    if (hasTags) {
-      header.appendChild(tagsRow);
-    }
-
-    item.appendChild(header);
-
-    // Body meta rows
-    const body = document.createElement("div");
-    body.className = "bank-item-body";
-
-    const row1 = document.createElement("div");
-    row1.className = "bank-item-meta-row";
-    row1.innerHTML = `
-      <span>Base: <strong>${plate.base || "-"}</strong></span>
-      <span>Family: <strong>${plate.family || "-"}</strong></span>
-    `;
-    body.appendChild(row1);
-
-    const row2 = document.createElement("div");
-    row2.className = "bank-item-meta-row";
-    row2.innerHTML = `
-      <span>Protein: <strong>${plate.protein || "-"}</strong></span>
-      <span>Carb: <strong>${plate.carb || "-"}</strong></span>
-    `;
-    body.appendChild(row2);
-
+    // Body
+    const body = clone.querySelector(".bank-item-body");
+    body.querySelector(".meta-base strong").textContent = plate.base || "-";
+    body.querySelector(".meta-family strong").textContent = plate.family || "-";
+    body.querySelector(".meta-protein strong").textContent = plate.protein || "-";
+    body.querySelector(".meta-carb strong").textContent = plate.carb || "-";
+    
     const lastSeen = Number(plate.lastSeen || 0);
     const occ = Number(plate.occurrence || 0);
-
-    const row3 = document.createElement("div");
-    row3.className = "bank-item-meta-row";
-    row3.innerHTML = `
-      <span>Last week planned: <strong>${lastSeen > 0 ? lastSeen : "Never"}</strong></span>
-      <span>Times planned: <strong>${occ}</strong></span>
-    `;
-    body.appendChild(row3);
-
-    item.appendChild(body);
+    body.querySelector(".meta-lastseen strong").textContent = lastSeen > 0 ? lastSeen : "Never";
+    body.querySelector(".meta-occ strong").textContent = occ;
 
     // Actions
-    const actions = document.createElement("div");
-    actions.className = "bank-item-actions";
+    const btnToggle = clone.querySelector(".btn-toggle");
+    btnToggle.textContent = plate.active ? "Deactivate" : "Activate";
+    btnToggle.addEventListener("click", () => handleToggleActive(plate));
 
-    const toggleBtn = document.createElement("button");
-    toggleBtn.className = "btn btn-secondary";
-    toggleBtn.textContent = plate.active ? "Deactivate" : "Activate";
-    toggleBtn.addEventListener("click", () => handleToggleActive(plate));
+    const btnEdit = clone.querySelector(".btn-edit");
+    btnEdit.addEventListener("click", () => openPlateEditor("edit", plate));
 
-    const editBtn = document.createElement("button");
-    editBtn.className = "btn";
-    editBtn.textContent = "Edit";
-    editBtn.addEventListener("click", () => openPlateEditor("edit", plate));
-
-    actions.appendChild(toggleBtn);
-    actions.appendChild(editBtn);
-
-    item.appendChild(actions);
-
-    container.appendChild(item);
+    container.appendChild(clone);
   });
 }
 
@@ -736,4 +675,3 @@ if (document.readyState === "loading") {
 } else {
   startBank();
 }
-

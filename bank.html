@@ -119,6 +119,39 @@
       </section>
     </main>
 
+    <!-- TEMPLATES -->
+    <template id="bank-item-template">
+      <article class="bank-item">
+        <div class="bank-item-header">
+          <div class="bank-item-title-row">
+            <h3 class="bank-item-name"></h3>
+            <span class="bank-item-pill"></span>
+          </div>
+          <div class="bank-item-tags"></div>
+        </div>
+        
+        <div class="bank-item-body">
+          <div class="bank-item-meta-row row-1">
+            <span class="meta-base">Base: <strong></strong></span>
+            <span class="meta-family">Family: <strong></strong></span>
+          </div>
+          <div class="bank-item-meta-row row-2">
+            <span class="meta-protein">Protein: <strong></strong></span>
+            <span class="meta-carb">Carb: <strong></strong></span>
+          </div>
+          <div class="bank-item-meta-row row-3">
+            <span class="meta-lastseen">Last week planned: <strong></strong></span>
+            <span class="meta-occ">Times planned: <strong></strong></span>
+          </div>
+        </div>
+
+        <div class="bank-item-actions">
+          <button class="btn btn-secondary btn-toggle"></button>
+          <button class="btn btn-edit">Edit</button>
+        </div>
+      </article>
+    </template>
+
     <!-- Shared backend client -->
     <script src="./api.js"></script>
 
