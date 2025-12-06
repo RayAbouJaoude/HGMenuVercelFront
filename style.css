@@ -1038,5 +1038,4 @@ body {
   height: 1600px;
   overflow: hidden;
   pointer-events: none;
-  visibility: hidden; /* Ensures it doesn't interfere with accessibility readers too much */
 }
