@@ -840,8 +840,48 @@ function generateMenuForProgram_(menu, program, settings, allPlates, currentWeek
 
     if (!filteredUnique.length) continue;
 
-    // Simple randomization
-    const chosen = filteredUnique[Math.floor(Math.random() * filteredUnique.length)];
+    let chosen = null;
+
+    // Sync Logic with cascade
+    if (isHip && ["Breakfast", "Lunch A", "Snack1", "Snack2"].includes(slot)) {
+      const regName = row.regularPlateName;
+      const regPlate = regName ? regPlateByName[regName] : null;
+
+      if (regPlate) {
+        // 1. Exact Name
+        const exactMatch = filteredUnique.find(p => p.name === regName);
+        if (exactMatch) chosen = exactMatch;
+        
+        // 2. Same Base
+        if (!chosen && regPlate.base) {
+          const baseMatches = filteredUnique.filter(p => p.base === regPlate.base);
+          if (baseMatches.length > 0) {
+            chosen = baseMatches[Math.floor(Math.random() * baseMatches.length)];
+          }
+        }
+
+        // 3. Same Family
+        if (!chosen && regPlate.family) {
+          const familyMatches = filteredUnique.filter(p => p.family === regPlate.family);
+          if (familyMatches.length > 0) {
+            chosen = familyMatches[Math.floor(Math.random() * familyMatches.length)];
+          }
+        }
+
+        // 4. Same Protein
+        if (!chosen && regPlate.protein) {
+          const proteinMatches = filteredUnique.filter(p => p.protein === regPlate.protein);
+          if (proteinMatches.length > 0) {
+            chosen = proteinMatches[Math.floor(Math.random() * proteinMatches.length)];
+          }
+        }
+      }
+    }
+
+    if (!chosen) {
+      chosen = filteredUnique[Math.floor(Math.random() * filteredUnique.length)];
+    }
+    
     if (!chosen) continue;
 
     // Assign
@@ -890,6 +930,10 @@ function generateMenuLocal_(currentMenu, settings, allPlates) {
   const platesHIP = getProgramPlatesLocal("HIP", allPlates);
   const regNameSet = new Set(platesREG.map((p) => p.name));
   const hipNameSet = new Set(platesHIP.map((p) => p.name));
+  
+  // Create Lookup for REG plates to do similarity checks
+  const regPlateByName = {};
+  platesREG.forEach(p => { regPlateByName[p.name] = p; });
 
   menu.forEach((row) => {
     if (row.isOff) return;
@@ -913,8 +957,6 @@ function generateMenuLocal_(currentMenu, settings, allPlates) {
   menu = generateMenuForProgram_(menu, "HIP", settings, allPlates, currentWeek);
 
   // 5. Fill Snacks (if still empty)
-  // Logic: "Snack1 stays free" means validation cooldowns don't block it, 
-  // but generator should still fill it if empty.
   const fillSnacks = (program) => {
     const platesAll = getProgramPlatesLocal(program, allPlates);
     const historyMaps = buildHistoryMaps_(platesAll);
@@ -929,7 +971,33 @@ function generateMenuLocal_(currentMenu, settings, allPlates) {
         isPlateEligibleByCooldown_(p, row.slot, settings, currentWeek, historyMaps)
       );
       if (candidates.length > 0) {
-        const chosen = candidates[Math.floor(Math.random() * candidates.length)];
+        let chosen = null;
+        
+        // Sync logic cascade for Snacks
+        if (program === 'HIP' && row.regularPlateName) {
+           const regPlate = regPlateByName[row.regularPlateName];
+           if (regPlate) {
+             const exact = candidates.find(p => p.name === regPlate.name);
+             if (exact) chosen = exact;
+             else if (regPlate.base) {
+               const bMatches = candidates.filter(p => p.base === regPlate.base);
+               if (bMatches.length) chosen = bMatches[Math.floor(Math.random() * bMatches.length)];
+             }
+             else if (!chosen && regPlate.family) {
+               const fMatches = candidates.filter(p => p.family === regPlate.family);
+               if (fMatches.length) chosen = fMatches[Math.floor(Math.random() * fMatches.length)];
+             }
+             else if (!chosen && regPlate.protein) {
+               const pMatches = candidates.filter(p => p.protein === regPlate.protein);
+               if (pMatches.length) chosen = pMatches[Math.floor(Math.random() * pMatches.length)];
+             }
+           }
+        }
+        
+        if (!chosen) {
+           chosen = candidates[Math.floor(Math.random() * candidates.length)];
+        }
+        
         if (program === 'REG') row.regularPlateName = chosen.name;
         else row.hipPlateName = chosen.name;
       }
