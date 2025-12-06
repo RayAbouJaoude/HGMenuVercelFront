@@ -211,6 +211,36 @@ body {
   color: var(--text-muted);
 }
 
+/* MENU TABLE (Replaces inline JS styles) */
+.day-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 6px;
+  font-size: 0.75rem;
+}
+
+.day-table th {
+  text-align: left;
+  padding: 2px 4px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.day-table td {
+  padding: 2px 4px;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.day-off-wrapper {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.7rem;
+  cursor: pointer;
+  color: var(--text-muted);
+}
+
 /* MEAL SELECT (button that opens picker) */
 
 .meal-select-wrapper {

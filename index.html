@@ -71,9 +71,6 @@
         </button>
       </section>
 
-      <!-- view toggle (just a visual chip, logic already in JS) -->
-
-
       <section id="menu" class="menu-section" hidden>
         <h2 id="menu-heading">This week’s menu</h2>
         <p class="menu-hint">
@@ -102,6 +99,37 @@
         <div id="picker-list" class="picker-list"></div>
       </div>
     </div>
+
+    <!-- HTML TEMPLATES -->
+    <template id="day-card-template">
+      <article class="day-card">
+        <div class="day-header">
+          <div class="day-title"></div>
+          <label class="day-off-wrapper">
+            <input type="checkbox" class="day-off-input" />
+            <span>Day off</span>
+          </label>
+        </div>
+        <table class="day-table">
+          <thead>
+            <tr>
+              <th style="width: 25%">Slot</th>
+              <th style="width: 37%">Regular</th>
+              <th style="width: 37%">High protein</th>
+            </tr>
+          </thead>
+          <tbody class="day-tbody"></tbody>
+        </table>
+      </article>
+    </template>
+
+    <template id="day-row-template">
+      <tr>
+        <td class="td-slot"></td>
+        <td class="td-reg"></td>
+        <td class="td-hip"></td>
+      </tr>
+    </template>
 
     <!-- Shared backend client -->
     <script src="./api.js"></script>

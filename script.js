@@ -426,89 +426,36 @@ function buildPlateControl(profile, row, dayIndex, slot, dayIsOff) {
   return wrapper;
 }
 
-function buildDayCard(dayNumber, rows) {
-  const card = document.createElement("article");
-  card.className = "day-card";
+function buildDayCardFromTemplate(dayNumber, rows) {
+  // 1. Clone the card template
+  const template = document.getElementById("day-card-template");
+  const clone = template.content.cloneNode(true);
 
-  const header = document.createElement("div");
-  header.className = "day-header";
+  // 2. Set Title
+  clone.querySelector(".day-title").textContent = `Day ${dayNumber}`;
 
-  const title = document.createElement("div");
-  title.className = "day-title";
-  title.textContent = `Day ${dayNumber}`;
-  header.appendChild(title);
-
-  // Day-off toggle
-  const offWrapper = document.createElement("label");
-  offWrapper.style.display = "flex";
-  offWrapper.style.alignItems = "center";
-  offWrapper.style.gap = "4px";
-  offWrapper.style.fontSize = "0.7rem";
-
-  const offInput = document.createElement("input");
-  offInput.type = "checkbox";
-
+  // 3. Handle Day Off
   const dayIsOff = rows.some((r) => r.isOff);
+  const offInput = clone.querySelector(".day-off-input");
   offInput.checked = dayIsOff;
-
-offInput.addEventListener("change", (e) => {
-  const checked = e.target.checked;
-  // Only confirm when turning the day OFF
-  if (checked) {
-    const ok = confirm(
-      "Mark this whole day as off? This will clear all plates for this day."
-    );
-    if (!ok) {
-      // User cancelled: revert the checkbox UI and do nothing
-      e.target.checked = false;
-      return;
+  offInput.addEventListener("change", (e) => {
+    const checked = e.target.checked;
+    if (checked) {
+      const ok = confirm(
+        "Mark this whole day as off? This will clear all plates for this day."
+      );
+      if (!ok) {
+        e.target.checked = false;
+        return;
+      }
     }
-  }
-  handleDayOffToggle(dayNumber, checked);
-});
+    handleDayOffToggle(dayNumber, checked);
+  });
 
-  const offText = document.createElement("span");
-  offText.textContent = "Day off";
-
-  offWrapper.appendChild(offInput);
-  offWrapper.appendChild(offText);
-  header.appendChild(offWrapper);
-
-  card.appendChild(header);
-
+  // 4. Build Table Rows
+  const tbody = clone.querySelector(".day-tbody");
+  const rowTemplate = document.getElementById("day-row-template");
   const slotsOrder = getSlotsOrder();
-
-  const table = document.createElement("table");
-  table.style.width = "100%";
-  table.style.borderCollapse = "collapse";
-  table.style.marginTop = "6px";
-  table.style.fontSize = "0.75rem";
-
-  const thead = document.createElement("thead");
-  const headRow = document.createElement("tr");
-
-  const thSlot = document.createElement("th");
-  thSlot.textContent = "Slot";
-  thSlot.style.textAlign = "left";
-  thSlot.style.padding = "2px 4px";
-  headRow.appendChild(thSlot);
-
-  const thReg = document.createElement("th");
-  thReg.textContent = "Regular";
-  thReg.style.textAlign = "left";
-  thReg.style.padding = "2px 4px";
-  headRow.appendChild(thReg);
-
-  const thHip = document.createElement("th");
-  thHip.textContent = "High protein";
-  thHip.style.textAlign = "left";
-  thHip.style.padding = "2px 4px";
-  headRow.appendChild(thHip);
-
-  thead.appendChild(headRow);
-  table.appendChild(thead);
-
-  const tbody = document.createElement("tbody");
 
   slotsOrder.forEach((slotName) => {
     const rowObj = (rows || []).find((r) => r.slot === slotName) || {
@@ -520,45 +467,27 @@ offInput.addEventListener("change", (e) => {
       isOff: dayIsOff,
     };
 
-    const tr = document.createElement("tr");
+    const rowClone = rowTemplate.content.cloneNode(true);
+    
+    // Slot Name
+    rowClone.querySelector(".td-slot").textContent = slotName;
 
-    const tdSlot = document.createElement("td");
-    tdSlot.textContent = slotName;
-    tdSlot.style.padding = "2px 4px";
-    tdSlot.style.whiteSpace = "nowrap";
-    tr.appendChild(tdSlot);
-
-    const tdReg = document.createElement("td");
-    tdReg.style.padding = "2px 4px";
-    const regInput = buildPlateControl(
-      "REG",
-      rowObj,
-      dayNumber,
-      slotName,
-      dayIsOff
+    // Regular Control
+    const regContainer = rowClone.querySelector(".td-reg");
+    regContainer.appendChild(
+      buildPlateControl("REG", rowObj, dayNumber, slotName, dayIsOff)
     );
-    tdReg.appendChild(regInput);
-    tr.appendChild(tdReg);
 
-    const tdHip = document.createElement("td");
-    tdHip.style.padding = "2px 4px";
-    const hipInput = buildPlateControl(
-      "HIP",
-      rowObj,
-      dayNumber,
-      slotName,
-      dayIsOff
+    // HIP Control
+    const hipContainer = rowClone.querySelector(".td-hip");
+    hipContainer.appendChild(
+      buildPlateControl("HIP", rowObj, dayNumber, slotName, dayIsOff)
     );
-    tdHip.appendChild(hipInput);
-    tr.appendChild(tdHip);
 
-    tbody.appendChild(tr);
+    tbody.appendChild(rowClone);
   });
 
-  table.appendChild(tbody);
-  card.appendChild(table);
-
-  return card;
+  return clone;
 }
 
 function renderMenu() {
@@ -591,8 +520,8 @@ function renderMenu() {
 
   dayNumbers.forEach((day) => {
     const rows = byDay[day] || [];
-    const card = buildDayCard(day, rows);
-    container.appendChild(card);
+    const cardFragment = buildDayCardFromTemplate(day, rows);
+    container.appendChild(cardFragment);
   });
 
   menuSection.hidden = false;
