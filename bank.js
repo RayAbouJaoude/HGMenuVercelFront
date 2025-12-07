@@ -1,5 +1,5 @@
 // bank.js
-// Plate bank page: list + filters + active/inactive toggle + add/edit + dynamic datalists + week filtering + CLONE
+// Plate bank page: list + filters + active/inactive toggle + add/edit + dynamic datalists + week filtering + CLONE + ALPHABETICAL SORT
 
 import { apiGet, apiPost } from './api.js';
 import { setStatus, debounce, setupMobileInputTweaks } from './utils.js';
@@ -269,7 +269,16 @@ function renderBankList() {
   if (!container || !template) return;
 
   const plates = (bankState && bankState.plates) || [];
-  const filtered = applyBankFilters(plates);
+  let filtered = applyBankFilters(plates);
+
+  // ALPHABETICAL SORT
+  filtered.sort((a, b) => {
+    const nameA = (a.name || "").toLowerCase();
+    const nameB = (b.name || "").toLowerCase();
+    if (nameA < nameB) return -1;
+    if (nameA > nameB) return 1;
+    return 0;
+  });
 
   container.innerHTML = "";
 
@@ -327,9 +336,9 @@ function renderBankList() {
     btnToggle.textContent = plate.active ? "Deactivate" : "Activate";
     btnToggle.addEventListener("click", () => handleToggleActive(plate));
 
-    // Clone Action (New)
+    // Clone Action
     const btnClone = clone.querySelector(".btn-clone");
-    btnClone.addEventListener("click", () => openPlateEditor("add", plate)); // Add mode + plate data = clone
+    btnClone.addEventListener("click", () => openPlateEditor("add", plate));
 
     const btnEdit = clone.querySelector(".btn-edit");
     btnEdit.addEventListener("click", () => openPlateEditor("edit", plate));
