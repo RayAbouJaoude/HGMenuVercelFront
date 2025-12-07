@@ -17,7 +17,7 @@ const MEAL_ORDER = ["Breakfast", "Lunch", "Dinner", "Snack1", "Snack2"];
 const bankFilters = {
   name: "",
   base: "",
-  family: "", // New
+  family: "", 
   protein: "",
   carb: "",
   veg: "all", // "all" | "veg" | "nonveg"
@@ -67,7 +67,7 @@ function wireBankControls() {
 
   const nameInput = document.getElementById("bank-filter-name");
   const baseInput = document.getElementById("bank-filter-base");
-  const familyInput = document.getElementById("bank-filter-family"); // New
+  const familyInput = document.getElementById("bank-filter-family");
   const proteinInput = document.getElementById("bank-filter-protein");
   const carbInput = document.getElementById("bank-filter-carb");
   const vegSelect = document.getElementById("bank-filter-veg");
@@ -578,7 +578,7 @@ async function handlePlateEditorSave(mode, originalName, overlay) {
     return el ? el.value.trim() : "";
   };
 
-  // Collect Checkbox Values (Strict Order)
+  // Collect Checkbox Values (Strict Order, no space after semicolon)
   const getCheckedString = (containerId) => {
     const container = overlay.querySelector(`#${containerId}`);
     if (!container) return "";
@@ -589,7 +589,7 @@ async function handlePlateEditorSave(mode, originalName, overlay) {
     inputs.forEach(input => {
       if (input.checked) checked.push(input.value);
     });
-    return checked.join("; ");
+    return checked.join(";");
   };
 
   const name = getVal("#bank-editor-name");
