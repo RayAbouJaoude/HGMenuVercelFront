@@ -76,7 +76,35 @@
               </div>
             </div>
 
-            <!-- Row 3: Veg / Meal / Inactive toggle -->
+            <!-- Row 3: Week Range Filtering (NEW) -->
+            <div class="field-row" style="padding-top: 4px; border-top: 1px dashed rgba(0,0,0,0.1);">
+              <div class="field-group">
+                <label class="field-label" for="bank-filter-week-min">Min Week</label>
+                <input
+                  id="bank-filter-week-min"
+                  type="number"
+                  class="field-input"
+                  placeholder="e.g. 10"
+                />
+              </div>
+              <div class="field-group">
+                <label class="field-label" for="bank-filter-week-max">Max Week</label>
+                <input
+                  id="bank-filter-week-max"
+                  type="number"
+                  class="field-input"
+                  placeholder="e.g. 15"
+                />
+              </div>
+              <div class="field-group" style="display: flex; align-items: flex-end; padding-bottom: 6px;">
+                <label class="checkbox">
+                  <input id="bank-filter-never-planned" type="checkbox" />
+                  <span>Never planned only</span>
+                </label>
+              </div>
+            </div>
+
+            <!-- Row 4: Veg / Meal / Inactive toggle -->
             <div class="bank-filters-extra">
               <label class="field-label" for="bank-filter-veg">
                 Vegetarian

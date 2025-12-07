@@ -1,5 +1,5 @@
 // bank.js
-// Plate bank page: list + filters + active/inactive toggle + add/edit
+// Plate bank page: list + filters + active/inactive toggle + add/edit + dynamic datalists + week filtering
 
 import { apiGet, apiPost } from './api.js';
 import { setStatus, debounce, setupMobileInputTweaks } from './utils.js';
@@ -19,7 +19,22 @@ const bankFilters = {
   veg: "all", // "all" | "veg" | "nonveg"
   showInactive: false,
   mealType: "", // "" | "breakfast" | "lunch" | "dinner" | "snack"
+  weekMin: "", // New: Min week filter
+  weekMax: "", // New: Max week filter
+  neverPlanned: false // New: Only show items with 0 history
 };
+
+// === HELPER: DYNAMIC OPTIONS ===
+function getUniqueOptions(plates, property) {
+  const values = new Set();
+  (plates || []).forEach(p => {
+    if (p[property]) {
+      // Normalize slightly (trim) but keep casing
+      values.add(String(p[property]).trim()); 
+    }
+  });
+  return Array.from(values).sort();
+}
 
 // === BOOT ===
 
@@ -55,6 +70,11 @@ function wireBankControls() {
   const showInactiveCheckbox = document.getElementById("bank-show-inactive");
   const mealSelect = document.getElementById("bank-filter-meal");
   const addBtn = document.getElementById("bank-add-plate");
+
+  // New Week Filters
+  const weekMinInput = document.getElementById("bank-filter-week-min");
+  const weekMaxInput = document.getElementById("bank-filter-week-max");
+  const neverPlannedCheckbox = document.getElementById("bank-filter-never-planned");
 
   // Debounced Render function
   const debouncedRender = debounce(() => renderBankList(), 300);
@@ -104,6 +124,26 @@ function wireBankControls() {
   if (mealSelect) {
     mealSelect.addEventListener("change", (e) => {
       bankFilters.mealType = e.target.value || "";
+      renderBankList();
+    });
+  }
+
+  // New Week Filter Listeners
+  if (weekMinInput) {
+    weekMinInput.addEventListener("input", (e) => {
+      bankFilters.weekMin = e.target.value;
+      debouncedRender();
+    });
+  }
+  if (weekMaxInput) {
+    weekMaxInput.addEventListener("input", (e) => {
+      bankFilters.weekMax = e.target.value;
+      debouncedRender();
+    });
+  }
+  if (neverPlannedCheckbox) {
+    neverPlannedCheckbox.addEventListener("change", (e) => {
+      bankFilters.neverPlanned = !!e.target.checked;
       renderBankList();
     });
   }
@@ -158,6 +198,22 @@ function applyBankFilters(plates) {
       const hip = (p.hipMeal || "").toLowerCase();
       return reg.includes(token) || hip.includes(token);
     });
+  }
+
+  // Week / History Filtering (NEW)
+  if (bankFilters.neverPlanned) {
+    filtered = filtered.filter(p => !p.lastSeen || Number(p.lastSeen) === 0);
+  } else {
+    // Range logic
+    if (bankFilters.weekMin !== "" || bankFilters.weekMax !== "") {
+      const min = bankFilters.weekMin ? Number(bankFilters.weekMin) : -1;
+      const max = bankFilters.weekMax ? Number(bankFilters.weekMax) : 999999;
+      
+      filtered = filtered.filter(p => {
+        const w = Number(p.lastSeen) || 0;
+        return w >= min && w <= max;
+      });
+    }
   }
 
   // Text match helper
@@ -288,6 +344,16 @@ function openPlateEditor(mode, plate) {
   const isEdit = mode === "edit";
   const originalName = isEdit && plate ? plate.name : "";
 
+  // 1. CALCULATE DYNAMIC OPTIONS FROM CURRENT DATA
+  const allFamilies = getUniqueOptions(bankState.plates, 'family');
+  const allProteins = getUniqueOptions(bankState.plates, 'protein');
+  const allCarbs    = getUniqueOptions(bankState.plates, 'carb');
+  const allBases    = getUniqueOptions(bankState.plates, 'base');
+  const allCosts    = getUniqueOptions(bankState.plates, 'costTier');
+
+  // Helper to build <option> tags
+  const buildOptions = (arr) => arr.map(v => `<option value="${v}"></option>`).join('');
+
   // Remove existing overlay
   const existing = document.querySelector(".bank-editor-overlay");
   if (existing) existing.remove();
@@ -301,13 +367,23 @@ function openPlateEditor(mode, plate) {
 
   const titleText = isEdit ? "Edit plate" : "Add new plate";
 
+  // 2. INJECT HTML WITH DATALISTS AND LIST ATTRIBUTES
   panel.innerHTML = `
     <div class="bank-editor-header">
       <h2 class="bank-editor-title">${titleText}</h2>
       <p class="bank-editor-subtitle">Regular meal is required. HIP meal is optional.</p>
     </div>
     <div class="bank-editor-error" id="bank-editor-error" style="display:none;"></div>
+    
     <form class="bank-editor-form" id="bank-editor-form">
+      
+      <!-- Datalist Definitions -->
+      <datalist id="list-families">${buildOptions(allFamilies)}</datalist>
+      <datalist id="list-proteins">${buildOptions(allProteins)}</datalist>
+      <datalist id="list-carbs">${buildOptions(allCarbs)}</datalist>
+      <datalist id="list-bases">${buildOptions(allBases)}</datalist>
+      <datalist id="list-costs">${buildOptions(allCosts)}</datalist>
+
       <div class="field-row">
         <div class="field-group field-group-full">
           <label class="field-label" for="bank-editor-name">Plate name *</label>
@@ -317,21 +393,21 @@ function openPlateEditor(mode, plate) {
       <div class="field-row">
         <div class="field-group">
           <label class="field-label" for="bank-editor-base">Base</label>
-          <input id="bank-editor-base" class="field-input" type="text" autocomplete="off" />
+          <input id="bank-editor-base" class="field-input" type="text" list="list-bases" autocomplete="off" />
         </div>
         <div class="field-group">
           <label class="field-label" for="bank-editor-family">Family</label>
-          <input id="bank-editor-family" class="field-input" type="text" autocomplete="off" />
+          <input id="bank-editor-family" class="field-input" type="text" list="list-families" autocomplete="off" />
         </div>
       </div>
       <div class="field-row">
         <div class="field-group">
           <label class="field-label" for="bank-editor-protein">Protein</label>
-          <input id="bank-editor-protein" class="field-input" type="text" autocomplete="off" />
+          <input id="bank-editor-protein" class="field-input" type="text" list="list-proteins" autocomplete="off" />
         </div>
         <div class="field-group">
           <label class="field-label" for="bank-editor-carb">Carb</label>
-          <input id="bank-editor-carb" class="field-input" type="text" autocomplete="off" />
+          <input id="bank-editor-carb" class="field-input" type="text" list="list-carbs" autocomplete="off" />
         </div>
       </div>
       <div class="field-row">
@@ -351,7 +427,7 @@ function openPlateEditor(mode, plate) {
         </label>
         <div class="field-group">
           <label class="field-label" for="bank-editor-cost">Cost tier</label>
-          <input id="bank-editor-cost" class="field-input" type="text" placeholder="e.g. 1, 2, 3" autocomplete="off" />
+          <input id="bank-editor-cost" class="field-input" type="text" list="list-costs" placeholder="e.g. 1, 2, 3" autocomplete="off" />
         </div>
         <div class="field-group">
           <label class="field-label" for="bank-editor-complexity">Complexity</label>
