@@ -38,7 +38,7 @@
                   id="bank-filter-name"
                   type="text"
                   class="field-input"
-                  placeholder="Search by name"
+                  placeholder='Search (use "quotes" for exact)'
                 />
               </div>
 
@@ -48,20 +48,30 @@
                   id="bank-filter-base"
                   type="text"
                   class="field-input"
-                  placeholder="Search by base"
+                  placeholder="Search base"
                 />
               </div>
             </div>
 
-            <!-- Row 2: Protein / Carb -->
+            <!-- Row 2: Family (NEW) / Protein / Carb -->
             <div class="field-row">
+              <div class="field-group">
+                <label class="field-label" for="bank-filter-family">Family</label>
+                <input
+                  id="bank-filter-family"
+                  type="text"
+                  class="field-input"
+                  placeholder="Search family"
+                />
+              </div>
+
               <div class="field-group">
                 <label class="field-label" for="bank-filter-protein">Protein</label>
                 <input
                   id="bank-filter-protein"
                   type="text"
                   class="field-input"
-                  placeholder="Search by protein"
+                  placeholder="Search protein"
                 />
               </div>
 
@@ -71,12 +81,12 @@
                   id="bank-filter-carb"
                   type="text"
                   class="field-input"
-                  placeholder="Search by carb"
+                  placeholder="Search carb"
                 />
               </div>
             </div>
 
-            <!-- Row 3: Week Range Filtering (NEW) -->
+            <!-- Row 3: Week Range Filtering -->
             <div class="field-row" style="padding-top: 4px; border-top: 1px dashed rgba(0,0,0,0.1);">
               <div class="field-group">
                 <label class="field-label" for="bank-filter-week-min">Min Week</label>

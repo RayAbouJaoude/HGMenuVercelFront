@@ -10,18 +10,22 @@ let bankState = {
 };
 let bankControlsWired = false;
 
+// The strict order for saving meal checkboxes
+const MEAL_ORDER = ["Breakfast", "Lunch", "Dinner", "Snack1", "Snack2"];
+
 // Filter state
 const bankFilters = {
   name: "",
   base: "",
+  family: "", // New
   protein: "",
   carb: "",
   veg: "all", // "all" | "veg" | "nonveg"
   showInactive: false,
   mealType: "", // "" | "breakfast" | "lunch" | "dinner" | "snack"
-  weekMin: "", // New: Min week filter
-  weekMax: "", // New: Max week filter
-  neverPlanned: false // New: Only show items with 0 history
+  weekMin: "", 
+  weekMax: "", 
+  neverPlanned: false
 };
 
 // === HELPER: DYNAMIC OPTIONS ===
@@ -29,7 +33,6 @@ function getUniqueOptions(plates, property) {
   const values = new Set();
   (plates || []).forEach(p => {
     if (p[property]) {
-      // Normalize slightly (trim) but keep casing
       values.add(String(p[property]).trim()); 
     }
   });
@@ -64,6 +67,7 @@ function wireBankControls() {
 
   const nameInput = document.getElementById("bank-filter-name");
   const baseInput = document.getElementById("bank-filter-base");
+  const familyInput = document.getElementById("bank-filter-family"); // New
   const proteinInput = document.getElementById("bank-filter-protein");
   const carbInput = document.getElementById("bank-filter-carb");
   const vegSelect = document.getElementById("bank-filter-veg");
@@ -71,7 +75,7 @@ function wireBankControls() {
   const mealSelect = document.getElementById("bank-filter-meal");
   const addBtn = document.getElementById("bank-add-plate");
 
-  // New Week Filters
+  // Week Filters
   const weekMinInput = document.getElementById("bank-filter-week-min");
   const weekMaxInput = document.getElementById("bank-filter-week-max");
   const neverPlannedCheckbox = document.getElementById("bank-filter-never-planned");
@@ -81,28 +85,35 @@ function wireBankControls() {
 
   if (nameInput) {
     nameInput.addEventListener("input", (e) => {
-      bankFilters.name = (e.target.value || "").trim().toLowerCase();
+      bankFilters.name = (e.target.value || "").trim();
       debouncedRender();
     });
   }
 
   if (baseInput) {
     baseInput.addEventListener("input", (e) => {
-      bankFilters.base = (e.target.value || "").trim().toLowerCase();
+      bankFilters.base = (e.target.value || "").trim();
+      debouncedRender();
+    });
+  }
+
+  if (familyInput) {
+    familyInput.addEventListener("input", (e) => {
+      bankFilters.family = (e.target.value || "").trim();
       debouncedRender();
     });
   }
 
   if (proteinInput) {
     proteinInput.addEventListener("input", (e) => {
-      bankFilters.protein = (e.target.value || "").trim().toLowerCase();
+      bankFilters.protein = (e.target.value || "").trim();
       debouncedRender();
     });
   }
 
   if (carbInput) {
     carbInput.addEventListener("input", (e) => {
-      bankFilters.carb = (e.target.value || "").trim().toLowerCase();
+      bankFilters.carb = (e.target.value || "").trim();
       debouncedRender();
     });
   }
@@ -110,7 +121,7 @@ function wireBankControls() {
   if (vegSelect) {
     vegSelect.addEventListener("change", (e) => {
       bankFilters.veg = e.target.value || "all";
-      renderBankList(); // No need to debounce select
+      renderBankList(); 
     });
   }
 
@@ -128,7 +139,6 @@ function wireBankControls() {
     });
   }
 
-  // New Week Filter Listeners
   if (weekMinInput) {
     weekMinInput.addEventListener("input", (e) => {
       bankFilters.weekMin = e.target.value;
@@ -192,7 +202,7 @@ function applyBankFilters(plates) {
 
   // Meal type filter
   if (bankFilters.mealType) {
-    const token = bankFilters.mealType;
+    const token = bankFilters.mealType.toLowerCase();
     filtered = filtered.filter((p) => {
       const reg = (p.mealRegular || "").toLowerCase();
       const hip = (p.hipMeal || "").toLowerCase();
@@ -200,15 +210,13 @@ function applyBankFilters(plates) {
     });
   }
 
-  // Week / History Filtering (NEW)
+  // Week / History Filtering
   if (bankFilters.neverPlanned) {
     filtered = filtered.filter(p => !p.lastSeen || Number(p.lastSeen) === 0);
   } else {
-    // Range logic
     if (bankFilters.weekMin !== "" || bankFilters.weekMax !== "") {
       const min = bankFilters.weekMin ? Number(bankFilters.weekMin) : -1;
       const max = bankFilters.weekMax ? Number(bankFilters.weekMax) : 999999;
-      
       filtered = filtered.filter(p => {
         const w = Number(p.lastSeen) || 0;
         return w >= min && w <= max;
@@ -216,11 +224,31 @@ function applyBankFilters(plates) {
     }
   }
 
-  // Text match helper
+  /**
+   * Smart Text Matcher
+   * If needle is quoted (e.g. "Potato"), perform EXACT WORD MATCH.
+   * "Potato" matches "Sweet Potato" (word exists)
+   * "Potato" DOES NOT match "Potatoes" (word suffix mismatch)
+   */
   const matchText = (value, needle) => {
     if (!needle) return true;
     if (!value) return false;
-    return String(value).toLowerCase().includes(needle);
+    const v = String(value).toLowerCase();
+    let n = needle.toLowerCase();
+    
+    // Check for quotes for exact word match
+    if ((n.startsWith('"') && n.endsWith('"')) || (n.startsWith("'") && n.endsWith("'"))) {
+      n = n.slice(1, -1).trim(); // Remove quotes
+      if (!n) return true;
+      // Regex word boundary search
+      // Escape special regex chars in needle just in case
+      const escaped = n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regex = new RegExp(`\\b${escaped}\\b`, 'i');
+      return regex.test(v);
+    }
+
+    // Default: partial substring match
+    return v.includes(n);
   };
 
   // Field-specific text filters
@@ -228,6 +256,7 @@ function applyBankFilters(plates) {
     return (
       matchText(p.name, bankFilters.name) &&
       matchText(p.base, bankFilters.base) &&
+      matchText(p.family, bankFilters.family) &&
       matchText(p.protein, bankFilters.protein) &&
       matchText(p.carb, bankFilters.carb)
     );
@@ -257,7 +286,6 @@ function renderBankList() {
   }
 
   filtered.forEach((plate) => {
-    // Clone template
     const clone = template.content.cloneNode(true);
     const item = clone.querySelector(".bank-item");
 
@@ -265,11 +293,9 @@ function renderBankList() {
       item.classList.add("bank-item-inactive");
     }
 
-    // Header
     clone.querySelector(".bank-item-name").textContent = plate.name || "(unnamed)";
     clone.querySelector(".bank-item-pill").textContent = plate.active ? "Active" : "Inactive";
 
-    // Tags
     const tagsContainer = clone.querySelector(".bank-item-tags");
     const addTag = (text, isVeg = false) => {
       const tag = document.createElement("span");
@@ -289,7 +315,6 @@ function renderBankList() {
       tagsContainer.style.display = 'none'; 
     }
 
-    // Body
     const body = clone.querySelector(".bank-item-body");
     body.querySelector(".meta-base strong").textContent = plate.base || "-";
     body.querySelector(".meta-family strong").textContent = plate.family || "-";
@@ -301,7 +326,6 @@ function renderBankList() {
     body.querySelector(".meta-lastseen strong").textContent = lastSeen > 0 ? lastSeen : "Never";
     body.querySelector(".meta-occ strong").textContent = occ;
 
-    // Actions
     const btnToggle = clone.querySelector(".btn-toggle");
     btnToggle.textContent = plate.active ? "Deactivate" : "Activate";
     btnToggle.addEventListener("click", () => handleToggleActive(plate));
@@ -317,7 +341,6 @@ function renderBankList() {
 
 async function handleToggleActive(plate) {
   if (!plate || !plate.name) return;
-
   const targetActive = !plate.active;
   const verb = targetActive ? "activate" : "deactivate";
 
@@ -344,13 +367,12 @@ function openPlateEditor(mode, plate) {
   const isEdit = mode === "edit";
   const originalName = isEdit && plate ? plate.name : "";
 
-  // 1. CALCULATE DYNAMIC OPTIONS FROM CURRENT DATA
+  // Dynamic Options
   const allFamilies = getUniqueOptions(bankState.plates, 'family');
   const allProteins = getUniqueOptions(bankState.plates, 'protein');
   const allCarbs    = getUniqueOptions(bankState.plates, 'carb');
   const allBases    = getUniqueOptions(bankState.plates, 'base');
   
-  // For Cost and Complexity, we extract unique, but ensure 1,2,3 are always there.
   const allCosts = getUniqueOptions(bankState.plates, 'costTier');
   ['1','2','3'].forEach(v => { if(!allCosts.includes(v)) allCosts.push(v); });
   allCosts.sort();
@@ -359,10 +381,9 @@ function openPlateEditor(mode, plate) {
   ['1','2','3'].forEach(v => { if(!allComplexities.includes(v)) allComplexities.push(v); });
   allComplexities.sort();
 
-  // Helper to build <option> tags
   const buildOptions = (arr) => arr.map(v => `<option value="${v}"></option>`).join('');
 
-  // Remove existing overlay
+  // Setup Overlay
   const existing = document.querySelector(".bank-editor-overlay");
   if (existing) existing.remove();
 
@@ -375,11 +396,11 @@ function openPlateEditor(mode, plate) {
 
   const titleText = isEdit ? "Edit plate" : "Add new plate";
 
-  // 2. INJECT HTML WITH DATALISTS AND LIST ATTRIBUTES
+  // HTML Structure
   panel.innerHTML = `
     <div class="bank-editor-header">
       <h2 class="bank-editor-title">${titleText}</h2>
-      <p class="bank-editor-subtitle">Regular meal is required. HIP meal is optional.</p>
+      <p class="bank-editor-subtitle">Select meal types using the checkboxes.</p>
     </div>
     <div class="bank-editor-error" id="bank-editor-error" style="display:none;"></div>
     
@@ -399,6 +420,7 @@ function openPlateEditor(mode, plate) {
           <input id="bank-editor-name" class="field-input" type="text" autocomplete="off" />
         </div>
       </div>
+
       <div class="field-row">
         <div class="field-group">
           <label class="field-label" for="bank-editor-base">Base</label>
@@ -409,6 +431,7 @@ function openPlateEditor(mode, plate) {
           <input id="bank-editor-family" class="field-input" type="text" list="list-families" autocomplete="off" />
         </div>
       </div>
+
       <div class="field-row">
         <div class="field-group">
           <label class="field-label" for="bank-editor-protein">Protein</label>
@@ -419,16 +442,25 @@ function openPlateEditor(mode, plate) {
           <input id="bank-editor-carb" class="field-input" type="text" list="list-carbs" autocomplete="off" />
         </div>
       </div>
-      <div class="field-row">
-        <div class="field-group">
-          <label class="field-label" for="bank-editor-meal-regular">Regular meal(s) *</label>
-          <input id="bank-editor-meal-regular" class="field-input" type="text" placeholder="e.g. Breakfast, Lunch" autocomplete="off" />
-        </div>
-        <div class="field-group">
-          <label class="field-label" for="bank-editor-meal-hip">HIP meal(s)</label>
-          <input id="bank-editor-meal-hip" class="field-input" type="text" placeholder="optional" autocomplete="off" />
+
+      <!-- Meal Selection Checkboxes -->
+      <div class="field-row" style="margin-top:8px;">
+        <div class="field-group field-group-full">
+          <label class="field-label">Regular meal(s) *</label>
+          <div class="checkbox-group" id="container-meal-reg">
+             <!-- JS injects checkboxes here -->
+          </div>
         </div>
       </div>
+      <div class="field-row">
+        <div class="field-group field-group-full">
+          <label class="field-label">HIP meal(s)</label>
+          <div class="checkbox-group" id="container-meal-hip">
+             <!-- JS injects checkboxes here -->
+          </div>
+        </div>
+      </div>
+
       <div class="bank-editor-flags">
         <label class="checkbox">
           <input id="bank-editor-vegetarian" type="checkbox" />
@@ -436,13 +468,14 @@ function openPlateEditor(mode, plate) {
         </label>
         <div class="field-group">
           <label class="field-label" for="bank-editor-cost">Cost tier</label>
-          <input id="bank-editor-cost" class="field-input" type="text" list="list-costs" placeholder="e.g. 1, 2, 3" autocomplete="off" />
+          <input id="bank-editor-cost" class="field-input" type="text" list="list-costs" placeholder="1, 2, 3" autocomplete="off" />
         </div>
         <div class="field-group">
           <label class="field-label" for="bank-editor-complexity">Complexity</label>
-          <input id="bank-editor-complexity" class="field-input" type="text" list="list-complexities" placeholder="e.g. 1, 2, 3" autocomplete="off" />
+          <input id="bank-editor-complexity" class="field-input" type="text" list="list-complexities" placeholder="1, 2, 3" autocomplete="off" />
         </div>
       </div>
+
       <div class="bank-editor-footer">
         <button type="button" class="btn btn-secondary" id="bank-editor-cancel">Cancel</button>
         <button type="submit" class="btn btn-primary" id="bank-editor-save">Save</button>
@@ -450,24 +483,62 @@ function openPlateEditor(mode, plate) {
     </form>
   `;
 
+  // Inline style for checkbox group
+  const style = document.createElement('style');
+  style.textContent = `
+    .checkbox-group { display: flex; flex-wrap: wrap; gap: 10px; padding: 6px; background: #f9f9f9; border-radius: 8px; border: 1px solid #eee; }
+    .checkbox-inline { display: inline-flex; align-items: center; gap: 4px; font-size: 0.8rem; cursor: pointer; user-select: none; }
+    .checkbox-inline input { margin: 0; }
+  `;
+  panel.appendChild(style);
+
   document.body.appendChild(overlay);
 
-  overlay.addEventListener("click", (event) => {
-    if (event.target === overlay) overlay.remove();
-  });
+  // Helper to build checkboxes
+  const buildCheckboxes = (containerId, currentValString) => {
+    const container = overlay.querySelector(`#${containerId}`);
+    if(!container) return;
+    const current = (currentValString || "").toLowerCase();
+    
+    MEAL_ORDER.forEach(m => {
+      const lbl = document.createElement("label");
+      lbl.className = "checkbox-inline";
+      const chk = document.createElement("input");
+      chk.type = "checkbox";
+      chk.value = m;
+      // Simple logic: if the saved string contains the meal name (case insensitive)
+      if (current.includes(m.toLowerCase())) {
+        chk.checked = true;
+      }
+      lbl.appendChild(chk);
+      lbl.appendChild(document.createTextNode(m));
+      container.appendChild(lbl);
+    });
+  };
 
+  // Populate Fields
   if (isEdit && plate) {
     overlay.querySelector("#bank-editor-name").value = plate.name || "";
     overlay.querySelector("#bank-editor-base").value = plate.base || "";
     overlay.querySelector("#bank-editor-family").value = plate.family || "";
     overlay.querySelector("#bank-editor-protein").value = plate.protein || "";
     overlay.querySelector("#bank-editor-carb").value = plate.carb || "";
-    overlay.querySelector("#bank-editor-meal-regular").value = plate.mealRegular || "";
-    overlay.querySelector("#bank-editor-meal-hip").value = plate.hipMeal || "";
     overlay.querySelector("#bank-editor-vegetarian").checked = !!plate.vegetarian;
     overlay.querySelector("#bank-editor-cost").value = plate.costTier || "";
     overlay.querySelector("#bank-editor-complexity").value = plate.complexity || "";
+
+    buildCheckboxes("container-meal-reg", plate.mealRegular);
+    buildCheckboxes("container-meal-hip", plate.hipMeal);
+  } else {
+    // Add mode - empty checkboxes
+    buildCheckboxes("container-meal-reg", "");
+    buildCheckboxes("container-meal-hip", "");
   }
+
+  // Event Listeners
+  overlay.addEventListener("click", (event) => {
+    if (event.target === overlay) overlay.remove();
+  });
 
   const form = overlay.querySelector("#bank-editor-form");
   const cancelBtn = overlay.querySelector("#bank-editor-cancel");
@@ -495,21 +566,30 @@ function openPlateEditor(mode, plate) {
 
 async function handlePlateEditorSave(mode, originalName, overlay) {
   const errorBox = overlay.querySelector("#bank-editor-error");
-
   function showError(msg) {
     if (!errorBox) return;
     errorBox.style.display = "block";
     errorBox.textContent = msg;
   }
-
-  if (errorBox) {
-    errorBox.style.display = "none";
-    errorBox.textContent = "";
-  }
+  if (errorBox) { errorBox.style.display = "none"; errorBox.textContent = ""; }
 
   const getVal = (selector) => {
     const el = overlay.querySelector(selector);
     return el ? el.value.trim() : "";
+  };
+
+  // Collect Checkbox Values (Strict Order)
+  const getCheckedString = (containerId) => {
+    const container = overlay.querySelector(`#${containerId}`);
+    if (!container) return "";
+    const checked = [];
+    const inputs = container.querySelectorAll("input[type=checkbox]");
+    // Iterate inputs, but we want strict order. 
+    // The buildCheckboxes function appended them in order, so DOM order is safe.
+    inputs.forEach(input => {
+      if (input.checked) checked.push(input.value);
+    });
+    return checked.join("; ");
   };
 
   const name = getVal("#bank-editor-name");
@@ -517,14 +597,16 @@ async function handlePlateEditorSave(mode, originalName, overlay) {
   const family = getVal("#bank-editor-family");
   const protein = getVal("#bank-editor-protein");
   const carb = getVal("#bank-editor-carb");
-  const mealRegular = getVal("#bank-editor-meal-regular");
-  const mealHip = getVal("#bank-editor-meal-hip");
+  
+  const mealRegular = getCheckedString("container-meal-reg");
+  const mealHip = getCheckedString("container-meal-hip");
+  
   const costTier = getVal("#bank-editor-cost");
   const complexity = getVal("#bank-editor-complexity");
   const vegetarian = overlay.querySelector("#bank-editor-vegetarian")?.checked || false;
 
   if (!name) { showError("Plate name is required."); return; }
-  if (!mealRegular) { showError("Regular meal is required."); return; }
+  if (!mealRegular) { showError("Select at least one Regular meal."); return; }
 
   const platePayload = {
     name, base, family, protein, carb,
