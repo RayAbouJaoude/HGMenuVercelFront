@@ -1,11 +1,8 @@
 // api.js
+import { API_BASE_URL, CACHE_DURATION } from './config.js';
 
-/**
- * CONFIGURATION
- * Relative path maps to api/menu.js on Vercel
- * or /.netlify/functions/menu on Netlify (via redirects)
- */
-const API_BASE_URL = "/api/menu";
+// In-memory cache for GET requests
+const apiCache = new Map();
 
 /**
  * Helper: Sleep for X milliseconds
@@ -13,20 +10,39 @@ const API_BASE_URL = "/api/menu";
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
- * Standardized API Fetcher with Retry Logic
- * Retries 5xx errors or network failures up to 3 times.
+ * Clears the API cache. 
+ * Useful when a write operation invalidates data.
+ */
+export function clearApiCache() {
+  console.log("[API] Cache cleared");
+  apiCache.clear();
+}
+
+/**
+ * Standardized API Fetcher with Retry & Caching
  */
 async function _fetchApi(action, method = "GET", payload = null, retries = 3) {
-  // 1. Build URL
+  // 1. Check Cache for GET
+  if (method === "GET") {
+    const cacheKey = JSON.stringify({ action, payload });
+    if (apiCache.has(cacheKey)) {
+      const cached = apiCache.get(cacheKey);
+      if (Date.now() - cached.timestamp < CACHE_DURATION) {
+        console.log(`[API] Serving '${action}' from cache`);
+        return cached.data;
+      }
+    }
+  }
+
+  // 2. Build URL
   const url = new URL(API_BASE_URL, window.location.origin);
   if (action) {
     url.searchParams.append("action", action);
   }
-  if (method === "GET") {
-    url.searchParams.append("_t", Date.now()); // Cache buster
-  }
+  // We do NOT append timestamp (_t) here to allow browser caching if desired,
+  // or relying on our internal cache.
 
-  // 2. Prepare Options
+  // 3. Prepare Options
   const options = {
     method: method,
     headers: {
@@ -39,7 +55,7 @@ async function _fetchApi(action, method = "GET", payload = null, retries = 3) {
     options.body = JSON.stringify(payload);
   }
 
-  // 3. Execute with Retry
+  // 4. Execute with Retry
   for (let attempt = 0; attempt < retries; attempt++) {
     try {
       const response = await fetch(url, options);
@@ -47,11 +63,21 @@ async function _fetchApi(action, method = "GET", payload = null, retries = 3) {
       // Success
       if (response.ok) {
         const json = await response.json();
-        return json.data !== undefined ? json.data : json;
+        const data = json.data !== undefined ? json.data : json;
+
+        // Update Cache on Success (GET only)
+        if (method === "GET") {
+          const cacheKey = JSON.stringify({ action, payload });
+          apiCache.set(cacheKey, { timestamp: Date.now(), data });
+        } else {
+          // If we wrote data (POST), clear cache to ensure freshness next time
+          clearApiCache();
+        }
+
+        return data;
       }
 
       // Handle HTTP Errors
-      // If 4xx (Client Error), do not retry. Throw immediately.
       if (response.status >= 400 && response.status < 500) {
         let errorMessage = response.statusText;
         try {
@@ -61,25 +87,21 @@ async function _fetchApi(action, method = "GET", payload = null, retries = 3) {
         throw new Error(`Client Error (${response.status}): ${errorMessage}`);
       }
 
-      // If 5xx (Server Error), throw to trigger catch block and retry
       throw new Error(`Server Error (${response.status})`);
 
     } catch (err) {
       const isLastAttempt = attempt === retries - 1;
       
-      // If it's a client error (logic above), rethrow immediately
       if (err.message.startsWith("Client Error")) {
         console.error(`API Error [${action}]:`, err);
         throw err;
       }
 
-      // If we used up retries, or if it's a network error
       if (isLastAttempt) {
         console.error(`API Failed after ${retries} attempts [${action}]:`, err);
         throw err;
       }
 
-      // Wait before retrying (Exponential backoff: 1s, 2s, 4s...)
       const delay = 1000 * Math.pow(2, attempt);
       console.warn(`API Attempt ${attempt + 1} failed. Retrying in ${delay}ms...`);
       await wait(delay);
@@ -88,10 +110,12 @@ async function _fetchApi(action, method = "GET", payload = null, retries = 3) {
 }
 
 // Public wrappers
-window.apiGet = (action, params = {}) => {
+export function apiGet(action, params = {}) {
+  // Pass params in URL search string if needed, or if backend expects body for GET (unusual but possible).
+  // Our backend largely uses action query param.
   return _fetchApi(action, "GET");
 };
 
-window.apiPost = (action, body) => {
+export function apiPost(action, body) {
   return _fetchApi(action, "POST", body);
 };

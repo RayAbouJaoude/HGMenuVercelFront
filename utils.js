@@ -1,18 +1,17 @@
 // utils.js
-// Shared UI utilities for HG Menu Planner
 
 /**
  * Updates the global status bar element.
  */
-function setStatus(message) {
+export function setStatus(message) {
   const el = document.getElementById("status");
   if (el) el.textContent = message;
 }
 
 /**
- * Standard debounce wrapper to delay execution of heavy functions (like search).
+ * Standard debounce wrapper.
  */
-function debounce(func, wait) {
+export function debounce(func, wait) {
   let timeout;
   return function (...args) {
     const context = this;
@@ -22,9 +21,9 @@ function debounce(func, wait) {
 }
 
 /**
- * Wraps an async function with button state management (Disabled + "Loading..." text).
+ * Wraps an async function with button state management.
  */
-function withButtonBusy(buttonId, busyLabel, fn) {
+export function withButtonBusy(buttonId, busyLabel, fn) {
   return (async () => {
     const btn = document.getElementById(buttonId);
     let originalText = null;
@@ -49,76 +48,45 @@ function withButtonBusy(buttonId, busyLabel, fn) {
 }
 
 /**
- * applies mobile-friendly tweaks to inputs:
- * - Prevents aggressive zooming/autofill
- * - Scrolls input into view on focus (for software keyboards)
+ * Mobile-friendly tweaks.
  */
-function setupMobileInputTweaks() {
+export function setupMobileInputTweaks() {
   if (window._mobileInputTweaksInitialized) return;
   window._mobileInputTweaksInitialized = true;
 
-  // 1) Scroll focused input into view on small screens
   document.addEventListener("focusin", (event) => {
     const el = event.target;
-    if (
-      !(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)
-    ) {
-      return;
-    }
-
-    // Only do this on mobile-ish widths
+    if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) return;
     if (window.innerWidth >= 768) return;
 
-    // Give the keyboard a moment to appear, then scroll
     setTimeout(() => {
       try {
-        el.scrollIntoView({
-          behavior: "smooth",
-          block: "center",
-        });
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
       } catch (e) {
-        // ignore if browser doesn't support options
         el.scrollIntoView();
       }
     }, 250);
   });
 
-  // 2) Reduce aggressive autofill / password / payment suggestions
   const tweakAttrs = (el) => {
-    if (!el) return;
-    if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement))
-      return;
-
-    // Generic "this is just plain text" hints
+    if (!el || !(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) return;
     el.setAttribute("autocomplete", "off");
     el.setAttribute("autocorrect", "off");
     el.setAttribute("autocapitalize", "none");
     el.setAttribute("spellcheck", "false");
-
-    // iOS/Android keyboard hint
     if (!el.type || el.type === "text" || el.type === "search") {
       el.setAttribute("inputmode", "text");
     }
   };
 
-  // Apply to existing fields
-  document
-    .querySelectorAll("input, textarea")
-    .forEach((node) => tweakAttrs(node));
+  document.querySelectorAll("input, textarea").forEach((node) => tweakAttrs(node));
 
-  // Apply to any fields created later (plate editor, dialogs, etc.)
   const observer = new MutationObserver((mutations) => {
     mutations.forEach((m) => {
       m.addedNodes.forEach((node) => {
         if (!(node instanceof HTMLElement)) return;
-
-        if (node.matches && (node.matches("input") || node.matches("textarea"))) {
-          tweakAttrs(node);
-        }
-
-        node
-          .querySelectorAll &&
-          node.querySelectorAll("input, textarea").forEach(tweakAttrs);
+        if (node.matches && (node.matches("input") || node.matches("textarea"))) tweakAttrs(node);
+        if (node.querySelectorAll) node.querySelectorAll("input, textarea").forEach(tweakAttrs);
       });
     });
   });
