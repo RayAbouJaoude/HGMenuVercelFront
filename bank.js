@@ -1,12 +1,14 @@
 // bank.js
 // Plate bank page: list + filters + active/inactive toggle + add/edit
 
+import { apiGet, apiPost } from './api.js';
+import { setStatus, debounce, setupMobileInputTweaks } from './utils.js';
+
 let bankState = {
   plates: [],
   currentWeek: 0,
 };
 let bankControlsWired = false;
-
 
 // Filter state
 const bankFilters = {
@@ -54,7 +56,7 @@ function wireBankControls() {
   const mealSelect = document.getElementById("bank-filter-meal");
   const addBtn = document.getElementById("bank-add-plate");
 
-  // Debounced Render function (from utils.js)
+  // Debounced Render function
   const debouncedRender = debounce(() => renderBankList(), 300);
 
   if (nameInput) {
@@ -154,19 +156,7 @@ function applyBankFilters(plates) {
     filtered = filtered.filter((p) => {
       const reg = (p.mealRegular || "").toLowerCase();
       const hip = (p.hipMeal || "").toLowerCase();
-      if (token === "breakfast") {
-        return reg.includes("breakfast") || hip.includes("breakfast");
-      }
-      if (token === "lunch") {
-        return reg.includes("lunch") || hip.includes("lunch");
-      }
-      if (token === "dinner") {
-        return reg.includes("dinner") || hip.includes("dinner");
-      }
-      if (token === "snack") {
-        return reg.includes("snack") || hip.includes("snack");
-      }
-      return true;
+      return reg.includes(token) || hip.includes(token);
     });
   }
 
@@ -225,8 +215,6 @@ function renderBankList() {
 
     // Tags
     const tagsContainer = clone.querySelector(".bank-item-tags");
-    
-    // Helper to create tag
     const addTag = (text, isVeg = false) => {
       const tag = document.createElement("span");
       tag.className = "bank-tag";
@@ -242,7 +230,7 @@ function renderBankList() {
     if (plate.complexity) addTag("Complexity: " + plate.complexity);
 
     if (!tagsContainer.hasChildNodes()) {
-      tagsContainer.style.display = 'none'; // hide empty row
+      tagsContainer.style.display = 'none'; 
     }
 
     // Body
@@ -277,9 +265,7 @@ async function handleToggleActive(plate) {
   const targetActive = !plate.active;
   const verb = targetActive ? "activate" : "deactivate";
 
-  const ok = window.confirm(
-    `Are you sure you want to ${verb} "${plate.name}"?`
-  );
+  const ok = window.confirm(`Are you sure you want to ${verb} "${plate.name}"?`);
   if (!ok) return;
 
   try {
@@ -302,11 +288,9 @@ function openPlateEditor(mode, plate) {
   const isEdit = mode === "edit";
   const originalName = isEdit && plate ? plate.name : "";
 
-  // Remove existing overlay if any
+  // Remove existing overlay
   const existing = document.querySelector(".bank-editor-overlay");
-  if (existing) {
-    existing.remove();
-  }
+  if (existing) existing.remove();
 
   const overlay = document.createElement("div");
   overlay.className = "bank-editor-overlay";
@@ -320,159 +304,86 @@ function openPlateEditor(mode, plate) {
   panel.innerHTML = `
     <div class="bank-editor-header">
       <h2 class="bank-editor-title">${titleText}</h2>
-      <p class="bank-editor-subtitle">
-        Regular meal is required. HIP meal is optional.
-      </p>
+      <p class="bank-editor-subtitle">Regular meal is required. HIP meal is optional.</p>
     </div>
-
     <div class="bank-editor-error" id="bank-editor-error" style="display:none;"></div>
-
     <form class="bank-editor-form" id="bank-editor-form">
       <div class="field-row">
         <div class="field-group field-group-full">
           <label class="field-label" for="bank-editor-name">Plate name *</label>
-          <input
-            id="bank-editor-name"
-            class="field-input"
-            type="text"
-            autocomplete="off"
-          />
+          <input id="bank-editor-name" class="field-input" type="text" autocomplete="off" />
         </div>
       </div>
-
       <div class="field-row">
         <div class="field-group">
           <label class="field-label" for="bank-editor-base">Base</label>
-          <input
-            id="bank-editor-base"
-            class="field-input"
-            type="text"
-            autocomplete="off"
-          />
+          <input id="bank-editor-base" class="field-input" type="text" autocomplete="off" />
         </div>
         <div class="field-group">
           <label class="field-label" for="bank-editor-family">Family</label>
-          <input
-            id="bank-editor-family"
-            class="field-input"
-            type="text"
-            autocomplete="off"
-          />
+          <input id="bank-editor-family" class="field-input" type="text" autocomplete="off" />
         </div>
       </div>
-
       <div class="field-row">
         <div class="field-group">
           <label class="field-label" for="bank-editor-protein">Protein</label>
-          <input
-            id="bank-editor-protein"
-            class="field-input"
-            type="text"
-            autocomplete="off"
-          />
+          <input id="bank-editor-protein" class="field-input" type="text" autocomplete="off" />
         </div>
         <div class="field-group">
           <label class="field-label" for="bank-editor-carb">Carb</label>
-          <input
-            id="bank-editor-carb"
-            class="field-input"
-            type="text"
-            autocomplete="off"
-          />
+          <input id="bank-editor-carb" class="field-input" type="text" autocomplete="off" />
         </div>
       </div>
-
       <div class="field-row">
         <div class="field-group">
           <label class="field-label" for="bank-editor-meal-regular">Regular meal(s) *</label>
-          <input
-            id="bank-editor-meal-regular"
-            class="field-input"
-            type="text"
-            placeholder="e.g. Breakfast, Lunch"
-            autocomplete="off"
-          />
+          <input id="bank-editor-meal-regular" class="field-input" type="text" placeholder="e.g. Breakfast, Lunch" autocomplete="off" />
         </div>
         <div class="field-group">
           <label class="field-label" for="bank-editor-meal-hip">HIP meal(s)</label>
-          <input
-            id="bank-editor-meal-hip"
-            class="field-input"
-            type="text"
-            placeholder="optional"
-            autocomplete="off"
-          />
+          <input id="bank-editor-meal-hip" class="field-input" type="text" placeholder="optional" autocomplete="off" />
         </div>
       </div>
-
       <div class="bank-editor-flags">
         <label class="checkbox">
           <input id="bank-editor-vegetarian" type="checkbox" />
           <span>Vegetarian</span>
         </label>
-
         <div class="field-group">
           <label class="field-label" for="bank-editor-cost">Cost tier</label>
-          <input
-            id="bank-editor-cost"
-            class="field-input"
-            type="text"
-            placeholder="e.g. 1, 2, 3"
-            autocomplete="off"
-          />
+          <input id="bank-editor-cost" class="field-input" type="text" placeholder="e.g. 1, 2, 3" autocomplete="off" />
         </div>
-
         <div class="field-group">
           <label class="field-label" for="bank-editor-complexity">Complexity</label>
-          <input
-            id="bank-editor-complexity"
-            class="field-input"
-            type="text"
-            placeholder="e.g. Easy, Medium"
-            autocomplete="off"
-          />
+          <input id="bank-editor-complexity" class="field-input" type="text" placeholder="e.g. Easy, Medium" autocomplete="off" />
         </div>
       </div>
-
       <div class="bank-editor-footer">
-        <button type="button" class="btn btn-secondary" id="bank-editor-cancel">
-          Cancel
-        </button>
-        <button type="submit" class="btn btn-primary" id="bank-editor-save">
-          Save
-        </button>
+        <button type="button" class="btn btn-secondary" id="bank-editor-cancel">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="bank-editor-save">Save</button>
       </div>
     </form>
   `;
 
   document.body.appendChild(overlay);
 
-  // Overlay click to close (but not when clicking inside panel)
   overlay.addEventListener("click", (event) => {
-    if (event.target === overlay) {
-      overlay.remove();
-    }
+    if (event.target === overlay) overlay.remove();
   });
 
-  // Prefill for edit
   if (isEdit && plate) {
     overlay.querySelector("#bank-editor-name").value = plate.name || "";
     overlay.querySelector("#bank-editor-base").value = plate.base || "";
     overlay.querySelector("#bank-editor-family").value = plate.family || "";
     overlay.querySelector("#bank-editor-protein").value = plate.protein || "";
     overlay.querySelector("#bank-editor-carb").value = plate.carb || "";
-    overlay.querySelector("#bank-editor-meal-regular").value =
-      plate.mealRegular || "";
-    overlay.querySelector("#bank-editor-meal-hip").value =
-      plate.hipMeal || "";
-    overlay.querySelector("#bank-editor-vegetarian").checked =
-      !!plate.vegetarian;
+    overlay.querySelector("#bank-editor-meal-regular").value = plate.mealRegular || "";
+    overlay.querySelector("#bank-editor-meal-hip").value = plate.hipMeal || "";
+    overlay.querySelector("#bank-editor-vegetarian").checked = !!plate.vegetarian;
     overlay.querySelector("#bank-editor-cost").value = plate.costTier || "";
-    overlay.querySelector("#bank-editor-complexity").value =
-      plate.complexity || "";
+    overlay.querySelector("#bank-editor-complexity").value = plate.complexity || "";
   }
 
-  // Wire buttons
   const form = overlay.querySelector("#bank-editor-form");
   const cancelBtn = overlay.querySelector("#bank-editor-cancel");
 
@@ -490,7 +401,6 @@ function openPlateEditor(mode, plate) {
     });
   }
 
-  // Focus name input
   const nameInput = overlay.querySelector("#bank-editor-name");
   if (nameInput) {
     nameInput.focus();
@@ -526,34 +436,19 @@ async function handlePlateEditorSave(mode, originalName, overlay) {
   const mealHip = getVal("#bank-editor-meal-hip");
   const costTier = getVal("#bank-editor-cost");
   const complexity = getVal("#bank-editor-complexity");
-  const vegetarian =
-    overlay.querySelector("#bank-editor-vegetarian")?.checked || false;
+  const vegetarian = overlay.querySelector("#bank-editor-vegetarian")?.checked || false;
 
-  if (!name) {
-    showError("Plate name is required.");
-    return;
-  }
-  if (!mealRegular) {
-    showError("Regular meal is required.");
-    return;
-  }
+  if (!name) { showError("Plate name is required."); return; }
+  if (!mealRegular) { showError("Regular meal is required."); return; }
 
   const platePayload = {
-    name,
-    base,
-    family,
-    protein,
-    carb,
-    meal: mealRegular,
-    hipMeal: mealHip,
-    vegetarian,
-    costTier,
-    complexity,
+    name, base, family, protein, carb,
+    meal: mealRegular, hipMeal: mealHip,
+    vegetarian, costTier, complexity,
   };
 
   try {
     setStatus("Saving plate...");
-
     if (mode === "add") {
       await apiPost("addplate", { plate: platePayload });
     } else {
@@ -575,13 +470,7 @@ async function handlePlateEditorSave(mode, originalName, overlay) {
 
 // === DOM READY ===
 
-function startBank() {
+document.addEventListener("DOMContentLoaded", () => {
   setupMobileInputTweaks();
   bootBank();
-}
-
-if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", startBank);
-} else {
-  startBank();
-}
+});

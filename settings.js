@@ -1,43 +1,33 @@
 // settings.js
 // Settings page: edit days, slots, profile flags and per-meal rules.
 
+import { apiGet, apiPost } from './api.js';
+import { setStatus, withButtonBusy, setupMobileInputTweaks } from './utils.js';
+
 let settingsState = null;
 let settingsControlsWired = false;
 
-
 function showSettingsError(msg) {
   const el = document.getElementById("settings-error");
-  if (el) {
-    el.textContent = msg || "";
-  }
+  if (el) el.textContent = msg || "";
 }
 
 // --- RENDER ---
 
 function renderSettingsForm(s) {
   if (!s) return;
-
   showSettingsError("");
 
   const daysInput = document.getElementById("settings-days");
+  if (daysInput) daysInput.value = s.days != null ? s.days : 6;
 
-  if (daysInput) {
-    daysInput.value = s.days != null ? s.days : 6;
-  }
-
-  // Regular profile flags
-  const regAllowMeat = document.getElementById(
-    "settings-reg-allowMeatInLunchB"
-  );
-
+  const regAllowMeat = document.getElementById("settings-reg-allowMeatInLunchB");
   if (regAllowMeat) regAllowMeat.checked = !!s.allowMeatInLunchB;
 
-  // HIP flags
-  const hipAllowMeat = document.getElementById(
-    "settings-hip-allowMeatInLunchB"
-  );
+  const hipAllowMeat = document.getElementById("settings-hip-allowMeatInLunchB");
+  if (hipAllowMeat) hipAllowMeat.checked = !!s.hipAllowMeatInLunchB;
 
-  // Lunch A Limits
+  // Limits
   const lim = s.lunchAProteinLimits || {};
   const limEnabled = document.getElementById("settings-lunch-limits-enabled");
   const limChicken = document.getElementById("settings-limit-chicken");
@@ -48,34 +38,18 @@ function renderSettingsForm(s) {
   if (limChicken) limChicken.value = lim.chicken != null ? lim.chicken : 3;
   if (limBeef) limBeef.value = lim.beef != null ? lim.beef : 2;
   if (limFish) limFish.value = lim.fish != null ? lim.fish : 1;
-  if (hipAllowMeat)
-    hipAllowMeat.checked = !!s.hipAllowMeatInLunchB;
 
   // Per-meal
   const per = s.perMeal || {};
-
   function applyPerMeal(key, idKey) {
     const cfg = per[key] || {};
-    const cooldownEl = document.getElementById(
-      `pm-${idKey}-cooldown`
-    );
-    const rotateEl = document.getElementById(
-      `pm-${idKey}-rotateByBase`
-    );
-    const uniqueEl = document.getElementById(
-      `pm-${idKey}-uniqueByBaseInWeek`
-    );
+    const cooldownEl = document.getElementById(`pm-${idKey}-cooldown`);
+    const rotateEl = document.getElementById(`pm-${idKey}-rotateByBase`);
+    const uniqueEl = document.getElementById(`pm-${idKey}-uniqueByBaseInWeek`);
 
-    if (cooldownEl) {
-      cooldownEl.value =
-        cfg.cooldownWeeks != null ? cfg.cooldownWeeks : 0;
-    }
-    if (rotateEl) {
-      rotateEl.checked = !!cfg.rotateByBase;
-    }
-    if (uniqueEl) {
-      uniqueEl.checked = !!cfg.uniqueByBaseInWeek;
-    }
+    if (cooldownEl) cooldownEl.value = cfg.cooldownWeeks != null ? cfg.cooldownWeeks : 0;
+    if (rotateEl) rotateEl.checked = !!cfg.rotateByBase;
+    if (uniqueEl) uniqueEl.checked = !!cfg.uniqueByBaseInWeek;
   }
 
   applyPerMeal("breakfast", "breakfast");
@@ -84,24 +58,19 @@ function renderSettingsForm(s) {
   applyPerMeal("snack2", "snack2");
 }
 
-// --- READ FORM → SETTINGS OBJECT ---
+// --- READ FORM ---
 
 function readSettingsFromForm() {
   const daysInput = document.getElementById("settings-days");
   const days = daysInput ? Number(daysInput.value) || 6 : 6;
 
-  // Keep the existing slots from the last loaded settings
-  const slots =
-    settingsState &&
-    Array.isArray(settingsState.slots) &&
-    settingsState.slots.length
+  const slots = (settingsState && Array.isArray(settingsState.slots) && settingsState.slots.length)
       ? settingsState.slots
       : ["Breakfast", "Lunch A", "Lunch B", "Dinner", "Snack1", "Snack2"];
 
   const regAllowMeat = document.getElementById("settings-reg-allowMeatInLunchB");
   const hipAllowMeat = document.getElementById("settings-hip-allowMeatInLunchB");
 
-  // Helper to read per-meal inputs
   function readPerMeal(key, idKey) {
     const cooldownEl = document.getElementById(`pm-${idKey}-cooldown`);
     const rotateEl = document.getElementById(`pm-${idKey}-rotateByBase`);
@@ -114,7 +83,6 @@ function readSettingsFromForm() {
     };
   }
 
-  // 1. DEFINE perMeal object FIRST
   const perMeal = {
     breakfast: readPerMeal("breakfast", "breakfast"),
     lunch: readPerMeal("lunch", "lunch"),
@@ -122,7 +90,6 @@ function readSettingsFromForm() {
     snack2: readPerMeal("snack2", "snack2"),
   };
 
-  // 2. DEFINE limits object
   const limEnabled = document.getElementById("settings-lunch-limits-enabled");
   const limChicken = document.getElementById("settings-limit-chicken");
   const limBeef = document.getElementById("settings-limit-beef");
@@ -135,7 +102,6 @@ function readSettingsFromForm() {
     fish: limFish ? Number(limFish.value) : 1,
   };
 
-  // 3. RETURN everything at once
   return {
     days,
     slots,
@@ -155,12 +121,8 @@ function wireSettingsControls() {
   const saveBtn = document.getElementById("settings-save");
   const revertBtn = document.getElementById("settings-revert");
 
-  if (saveBtn) {
-    saveBtn.addEventListener("click", handleSettingsSave);
-  }
-  if (revertBtn) {
-    revertBtn.addEventListener("click", handleSettingsRevert);
-  }
+  if (saveBtn) saveBtn.addEventListener("click", handleSettingsSave);
+  if (revertBtn) revertBtn.addEventListener("click", handleSettingsRevert);
 }
 
 // --- LOAD ---
@@ -174,10 +136,9 @@ async function loadSettings() {
   setStatus("Settings loaded.");
 }
 
-// --- BUTTON HANDLERS ---
+// --- HANDLERS ---
 
 async function handleSettingsSave() {
-  // Use shared withButtonBusy helper
   await withButtonBusy("settings-save", "Saving...", async () => {
     try {
       showSettingsError("");
@@ -187,10 +148,7 @@ async function handleSettingsSave() {
       const newSettings = readSettingsFromForm();
       setStatus("Saving settings...");
 
-      const normalized = await apiPost("saveSettings", {
-        settings: newSettings,
-      });
-
+      const normalized = await apiPost("saveSettings", { settings: newSettings });
       settingsState = normalized;
       renderSettingsForm(settingsState);
       setStatus("Settings saved.");
@@ -206,9 +164,7 @@ async function handleSettingsSave() {
 }
 
 function handleSettingsRevert() {
-  if (!settingsState) {
-    return;
-  }
+  if (!settingsState) return;
   renderSettingsForm(settingsState);
   showSettingsError("");
   setStatus("Changes reverted to last saved settings.");
@@ -216,17 +172,8 @@ function handleSettingsRevert() {
 
 // --- BOOT ---
 
-async function bootSettings() {
-  try {
-    wireSettingsControls();
-    await loadSettings();
-  } catch (err) {
-    console.error(err);
-    setStatus("Error: " + (err.message || err));
-  }
-}
-
 document.addEventListener("DOMContentLoaded", () => {
   setupMobileInputTweaks();
-  bootSettings();
+  wireSettingsControls();
+  loadSettings();
 });
