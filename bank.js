@@ -283,7 +283,7 @@ function renderBankList() {
     if (plate.mealRegular) addTag("REG: " + plate.mealRegular);
     if (plate.hipMeal) addTag("HIP: " + plate.hipMeal);
     if (plate.costTier) addTag("Cost: " + plate.costTier);
-    if (plate.complexity) addTag("Complexity: " + plate.complexity);
+    if (plate.complexity) addTag("Complex: " + plate.complexity);
 
     if (!tagsContainer.hasChildNodes()) {
       tagsContainer.style.display = 'none'; 
@@ -349,7 +349,15 @@ function openPlateEditor(mode, plate) {
   const allProteins = getUniqueOptions(bankState.plates, 'protein');
   const allCarbs    = getUniqueOptions(bankState.plates, 'carb');
   const allBases    = getUniqueOptions(bankState.plates, 'base');
-  const allCosts    = getUniqueOptions(bankState.plates, 'costTier');
+  
+  // For Cost and Complexity, we extract unique, but ensure 1,2,3 are always there.
+  const allCosts = getUniqueOptions(bankState.plates, 'costTier');
+  ['1','2','3'].forEach(v => { if(!allCosts.includes(v)) allCosts.push(v); });
+  allCosts.sort();
+
+  const allComplexities = getUniqueOptions(bankState.plates, 'complexity');
+  ['1','2','3'].forEach(v => { if(!allComplexities.includes(v)) allComplexities.push(v); });
+  allComplexities.sort();
 
   // Helper to build <option> tags
   const buildOptions = (arr) => arr.map(v => `<option value="${v}"></option>`).join('');
@@ -383,6 +391,7 @@ function openPlateEditor(mode, plate) {
       <datalist id="list-carbs">${buildOptions(allCarbs)}</datalist>
       <datalist id="list-bases">${buildOptions(allBases)}</datalist>
       <datalist id="list-costs">${buildOptions(allCosts)}</datalist>
+      <datalist id="list-complexities">${buildOptions(allComplexities)}</datalist>
 
       <div class="field-row">
         <div class="field-group field-group-full">
@@ -431,7 +440,7 @@ function openPlateEditor(mode, plate) {
         </div>
         <div class="field-group">
           <label class="field-label" for="bank-editor-complexity">Complexity</label>
-          <input id="bank-editor-complexity" class="field-input" type="text" placeholder="e.g. Easy, Medium" autocomplete="off" />
+          <input id="bank-editor-complexity" class="field-input" type="text" list="list-complexities" placeholder="e.g. 1, 2, 3" autocomplete="off" />
         </div>
       </div>
       <div class="bank-editor-footer">
