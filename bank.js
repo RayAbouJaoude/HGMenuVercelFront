@@ -1,5 +1,5 @@
 // bank.js
-// Plate bank page: list + filters + active/inactive toggle + add/edit + dynamic datalists + week filtering
+// Plate bank page: list + filters + active/inactive toggle + add/edit + dynamic datalists + week filtering + CLONE
 
 import { apiGet, apiPost } from './api.js';
 import { setStatus, debounce, setupMobileInputTweaks } from './utils.js';
@@ -227,8 +227,6 @@ function applyBankFilters(plates) {
   /**
    * Smart Text Matcher
    * If needle is quoted (e.g. "Potato"), perform EXACT WORD MATCH.
-   * "Potato" matches "Sweet Potato" (word exists)
-   * "Potato" DOES NOT match "Potatoes" (word suffix mismatch)
    */
   const matchText = (value, needle) => {
     if (!needle) return true;
@@ -240,8 +238,6 @@ function applyBankFilters(plates) {
     if ((n.startsWith('"') && n.endsWith('"')) || (n.startsWith("'") && n.endsWith("'"))) {
       n = n.slice(1, -1).trim(); // Remove quotes
       if (!n) return true;
-      // Regex word boundary search
-      // Escape special regex chars in needle just in case
       const escaped = n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       const regex = new RegExp(`\\b${escaped}\\b`, 'i');
       return regex.test(v);
@@ -326,9 +322,14 @@ function renderBankList() {
     body.querySelector(".meta-lastseen strong").textContent = lastSeen > 0 ? lastSeen : "Never";
     body.querySelector(".meta-occ strong").textContent = occ;
 
+    // Actions
     const btnToggle = clone.querySelector(".btn-toggle");
     btnToggle.textContent = plate.active ? "Deactivate" : "Activate";
     btnToggle.addEventListener("click", () => handleToggleActive(plate));
+
+    // Clone Action (New)
+    const btnClone = clone.querySelector(".btn-clone");
+    btnClone.addEventListener("click", () => openPlateEditor("add", plate)); // Add mode + plate data = clone
 
     const btnEdit = clone.querySelector(".btn-edit");
     btnEdit.addEventListener("click", () => openPlateEditor("edit", plate));
@@ -361,11 +362,11 @@ async function handleToggleActive(plate) {
   }
 }
 
-// === ADD / EDIT PLATE ===
+// === ADD / EDIT / CLONE PLATE ===
 
 function openPlateEditor(mode, plate) {
   const isEdit = mode === "edit";
-  const originalName = isEdit && plate ? plate.name : "";
+  const originalName = isEdit && plate ? plate.name : ""; // Only set originalName if editing existing
 
   // Dynamic Options
   const allFamilies = getUniqueOptions(bankState.plates, 'family');
@@ -394,7 +395,7 @@ function openPlateEditor(mode, plate) {
   panel.className = "bank-editor-panel";
   overlay.appendChild(panel);
 
-  const titleText = isEdit ? "Edit plate" : "Add new plate";
+  const titleText = isEdit ? "Edit plate" : (plate ? "Clone plate" : "Add new plate");
 
   // HTML Structure
   panel.innerHTML = `
@@ -517,8 +518,18 @@ function openPlateEditor(mode, plate) {
   };
 
   // Populate Fields
-  if (isEdit && plate) {
-    overlay.querySelector("#bank-editor-name").value = plate.name || "";
+  if (plate) {
+    // If plate exists (Edit OR Clone)
+    const nameInput = overlay.querySelector("#bank-editor-name");
+    
+    if (mode === "add") {
+      // CLONE MODE: Add " (Copy)"
+      nameInput.value = (plate.name || "") + " (Copy)";
+    } else {
+      // EDIT MODE: exact name
+      nameInput.value = plate.name || "";
+    }
+
     overlay.querySelector("#bank-editor-base").value = plate.base || "";
     overlay.querySelector("#bank-editor-family").value = plate.family || "";
     overlay.querySelector("#bank-editor-protein").value = plate.protein || "";
@@ -530,7 +541,7 @@ function openPlateEditor(mode, plate) {
     buildCheckboxes("container-meal-reg", plate.mealRegular);
     buildCheckboxes("container-meal-hip", plate.hipMeal);
   } else {
-    // Add mode - empty checkboxes
+    // FRESH ADD mode - empty
     buildCheckboxes("container-meal-reg", "");
     buildCheckboxes("container-meal-hip", "");
   }
