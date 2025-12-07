@@ -1,4 +1,9 @@
-const DEFAULT_SLOTS = ["Breakfast", "Lunch A", "Lunch B", "Dinner", "Snack1", "Snack2"];
+// script.js
+import { apiGet, apiPost } from './api.js';
+import { setStatus, withButtonBusy, setupMobileInputTweaks } from './utils.js';
+
+// Fallback only used if settings fail to load entirely
+const FALLBACK_SLOTS = ["Breakfast", "Lunch A", "Lunch B", "Dinner", "Snack1", "Snack2"];
 
 // Global app state
 let appState = null;
@@ -11,9 +16,16 @@ let menuSyncInProgress = false;
 // Global plate picker state
 let platePickerState = null;
 
-// Debounced sync of menu to backend (save + eligible map)
+// Track unsaved changes for navigation safety
+let hasUnsavedChanges = false;
+
+// --- SYNC LOGIC ---
+
 function scheduleMenuSync() {
   if (!appState) return;
+  
+  // Optimistic update: mark as dirty immediately
+  hasUnsavedChanges = true;
 
   if (menuSyncTimeoutId) {
     clearTimeout(menuSyncTimeoutId);
@@ -24,56 +36,26 @@ function scheduleMenuSync() {
     try {
       menuSyncInProgress = true;
       await saveMenu();
-      // UI is already updated optimistically by callers.
+      hasUnsavedChanges = false; // Saved
     } catch (err) {
       console.error(err);
       setStatus("Error syncing menu: " + (err.message || err));
     } finally {
       menuSyncInProgress = false;
     }
-  }, 300);
+  }, 500); // Slightly increased debounce
 }
 
-async function flushMenuSync() {
-  if (!appState) return;
-
-  if (menuSyncTimeoutId) {
-    clearTimeout(menuSyncTimeoutId);
-    menuSyncTimeoutId = null;
-  }
-
-  if (menuSyncInProgress) {
-    // Let in-flight sync finish naturally.
-    return;
-  }
-
-  try {
-    menuSyncInProgress = true;
-    await saveMenu();
-    await loadEligibleMap();
-  } catch (err) {
-    console.error(err);
-    setStatus("Error syncing menu: " + (err.message || err));
-  } finally {
-    menuSyncInProgress = false;
-  }
-}
-
-// === UI HELPERS ===
+// --- UI HELPERS ---
 
 function renderSummary(state) {
   const summary = document.getElementById("summary");
   if (!summary) return;
 
-  document.getElementById("summary-week").textContent =
-    state.currentWeek ?? "–";
-  document.getElementById("summary-plates").textContent =
-    (state.plates || []).length;
-  document.getElementById("summary-menu").textContent =
-    (state.menu || []).length;
-  document.getElementById("summary-undo").textContent = state.hasUndo
-    ? "Yes"
-    : "No";
+  document.getElementById("summary-week").textContent = state.currentWeek ?? "–";
+  document.getElementById("summary-plates").textContent = (state.plates || []).length;
+  document.getElementById("summary-menu").textContent = (state.menu || []).length;
+  document.getElementById("summary-undo").textContent = state.hasUndo ? "Yes" : "No";
 
   summary.hidden = false;
 }
@@ -89,7 +71,10 @@ function groupMenuByDay(menu) {
 }
 
 function getSlotsOrder() {
-  return DEFAULT_SLOTS.slice();
+  // DRY FIX: Read from loaded settings, or fallback
+  return (appState && appState.settings && appState.settings.slots) 
+    ? appState.settings.slots 
+    : FALLBACK_SLOTS;
 }
 
 function getEligibleOptions(profile, dayIndex, slot) {
@@ -123,7 +108,7 @@ function getEligibleOptions(profile, dayIndex, slot) {
   );
 }
 
-// === PLATE PICKER (overlay with search) ===
+// --- PLATE PICKER ---
 
 function setupPlatePickerOverlay() {
   const overlay = document.getElementById("plate-picker-overlay");
@@ -132,20 +117,11 @@ function setupPlatePickerOverlay() {
 
   if (!overlay || !closeBtn || !searchInput) return;
 
-  closeBtn.addEventListener("click", () => {
-    closePlatePicker();
-  });
-
+  closeBtn.addEventListener("click", closePlatePicker);
   overlay.addEventListener("click", (e) => {
-    if (e.target === overlay) {
-      closePlatePicker();
-    }
+    if (e.target === overlay) closePlatePicker();
   });
-
-  searchInput.addEventListener("input", () => {
-    renderPlatePickerList();
-  });
-
+  searchInput.addEventListener("input", renderPlatePickerList);
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && !overlay.classList.contains("hidden")) {
       closePlatePicker();
@@ -162,13 +138,7 @@ function openPlatePicker(profile, dayIndex, slot, currentName) {
 
   const options = getEligibleOptions(profile, dayIndex, slot) || [];
 
-  platePickerState = {
-    profile,
-    dayIndex,
-    slot,
-    currentName: currentName || "",
-    options,
-  };
+  platePickerState = { profile, dayIndex, slot, currentName: currentName || "", options };
 
   const profileLabel = profile === "HIP" ? "High protein" : "Regular";
   titleEl.textContent = `Day ${dayIndex} – ${slot} (${profileLabel})`;
@@ -200,41 +170,22 @@ function renderPlatePickerList() {
   const options = platePickerState.options || [];
   const totalCount = options.length;
 
-  // Filter options by search query
   const filtered = query
     ? options.filter((p) => {
-        const haystack = [
-          p.name || "",
-          p.base || "",
-          p.family || "",
-          p.protein || "",
-        ]
-          .join(" ")
-          .toLowerCase();
+        const haystack = [p.name || "", p.base || "", p.family || "", p.protein || ""].join(" ").toLowerCase();
         return haystack.includes(query);
       })
     : options.slice();
 
-  // Update meta info (counts + current selection)
   if (metaEl) {
     const currentName = platePickerState.currentName || "";
-    let text;
-    if (!totalCount) {
-      text = "No eligible plates for this slot.";
-    } else if (query) {
-      text = `Showing ${filtered.length} of ${totalCount} plates`;
-    } else {
-      text = `Showing all ${totalCount} eligible plates`;
-    }
-    if (currentName) {
-      text += ` · Current: ${currentName}`;
-    }
+    let text = !totalCount ? "No eligible plates." : (query ? `Showing ${filtered.length} of ${totalCount}` : `Showing all ${totalCount}`);
+    if (currentName) text += ` · Current: ${currentName}`;
     metaEl.textContent = text;
   }
 
   listEl.innerHTML = "";
 
-  // "Empty" option
   const emptyItem = document.createElement("button");
   emptyItem.type = "button";
   emptyItem.className = "picker-item picker-item-empty";
@@ -263,7 +214,7 @@ function renderPlatePickerList() {
 
     const title = document.createElement("div");
     title.className = "picker-item-title";
-    title.textContent = p.name || "(Untitled plate)";
+    title.textContent = p.name || "(Untitled)";
     item.appendChild(title);
 
     const meta = document.createElement("div");
@@ -275,13 +226,11 @@ function renderPlatePickerList() {
     meta.textContent = bits.join(" · ");
     item.appendChild(meta);
 
-    const isCurrent =
-      currentName && p.name && p.name.toLowerCase() === currentName;
-    if (isCurrent) {
+    if (currentName && p.name && p.name.toLowerCase() === currentName) {
       item.classList.add("picker-item-selected");
       const badge = document.createElement("span");
       badge.className = "picker-item-badge";
-      badge.textContent = "Currently selected";
+      badge.textContent = "Selected";
       item.appendChild(badge);
     }
 
@@ -295,7 +244,8 @@ function renderPlatePickerList() {
   });
 }
 
-// Build a clickable control that opens the picker
+// --- RENDER MENU ---
+
 function buildPlateControl(profile, row, dayIndex, slot, dayIsOff) {
   const wrapper = document.createElement("div");
   wrapper.className = "meal-select-wrapper";
@@ -303,53 +253,34 @@ function buildPlateControl(profile, row, dayIndex, slot, dayIsOff) {
   const btn = document.createElement("button");
   btn.type = "button";
   btn.className = "meal-select-btn";
-
-  const currentName =
-    profile === "HIP"
-      ? (row && row.hipPlateName) || ""
-      : (row && row.regularPlateName) || "";
-
+  const currentName = profile === "HIP" ? (row && row.hipPlateName) : (row && row.regularPlateName);
   btn.textContent = currentName || "Select plate";
-
-  if (dayIsOff) {
-    btn.disabled = true;
-  } else {
-    btn.addEventListener("click", () => {
-      openPlatePicker(profile, dayIndex, slot, currentName);
-    });
-  }
+  
+  if (dayIsOff) btn.disabled = true;
+  else btn.addEventListener("click", () => openPlatePicker(profile, dayIndex, slot, currentName));
 
   wrapper.appendChild(btn);
   return wrapper;
 }
 
 function buildDayCardFromTemplate(dayNumber, rows) {
-  // 1. Clone the card template
   const template = document.getElementById("day-card-template");
   const clone = template.content.cloneNode(true);
 
-  // 2. Set Title
   clone.querySelector(".day-title").textContent = `Day ${dayNumber}`;
-
-  // 3. Handle Day Off
   const dayIsOff = rows.some((r) => r.isOff);
   const offInput = clone.querySelector(".day-off-input");
   offInput.checked = dayIsOff;
   offInput.addEventListener("change", (e) => {
-    const checked = e.target.checked;
-    if (checked) {
-      const ok = confirm(
-        "Mark this whole day as off? This will clear all plates for this day."
-      );
-      if (!ok) {
+    if (e.target.checked) {
+      if (!confirm("Mark day as off? This clears plates for this day.")) {
         e.target.checked = false;
         return;
       }
     }
-    handleDayOffToggle(dayNumber, checked);
+    handleDayOffToggle(dayNumber, e.target.checked);
   });
 
-  // 4. Build Table Rows
   const tbody = clone.querySelector(".day-tbody");
   const rowTemplate = document.getElementById("day-row-template");
   const slotsOrder = getSlotsOrder();
@@ -365,25 +296,11 @@ function buildDayCardFromTemplate(dayNumber, rows) {
     };
 
     const rowClone = rowTemplate.content.cloneNode(true);
-    
-    // Slot Name
     rowClone.querySelector(".td-slot").textContent = slotName;
-
-    // Regular Control
-    const regContainer = rowClone.querySelector(".td-reg");
-    regContainer.appendChild(
-      buildPlateControl("REG", rowObj, dayNumber, slotName, dayIsOff)
-    );
-
-    // HIP Control
-    const hipContainer = rowClone.querySelector(".td-hip");
-    hipContainer.appendChild(
-      buildPlateControl("HIP", rowObj, dayNumber, slotName, dayIsOff)
-    );
-
+    rowClone.querySelector(".td-reg").appendChild(buildPlateControl("REG", rowObj, dayNumber, slotName, dayIsOff));
+    rowClone.querySelector(".td-hip").appendChild(buildPlateControl("HIP", rowObj, dayNumber, slotName, dayIsOff));
     tbody.appendChild(rowClone);
   });
-
   return clone;
 }
 
@@ -397,34 +314,21 @@ function renderMenu() {
   container.innerHTML = "";
 
   if (!menu.length) {
-    if (heading) {
-      heading.textContent = "This week’s menu";
-    }
-    container.innerHTML =
-      '<p class="empty-menu">No menu yet. Generate a menu or start selecting plates.</p>';
+    if (heading) heading.textContent = "This week’s menu";
+    container.innerHTML = '<p class="empty-menu">No menu yet. Generate a menu or start selecting plates.</p>';
     menuSection.hidden = false;
     return;
   }
 
-  if (heading) {
-    heading.textContent = "This week’s menu (Regular & High protein)";
-  }
-
+  if (heading) heading.textContent = "This week’s menu";
   const byDay = groupMenuByDay(menu);
-  const dayNumbers = Object.keys(byDay)
-    .map((n) => Number(n))
-    .sort((a, b) => a - b);
-
-  dayNumbers.forEach((day) => {
-    const rows = byDay[day] || [];
-    const cardFragment = buildDayCardFromTemplate(day, rows);
-    container.appendChild(cardFragment);
+  Object.keys(byDay).sort((a,b)=>Number(a)-Number(b)).forEach((day) => {
+    container.appendChild(buildDayCardFromTemplate(Number(day), byDay[day]));
   });
-
   menuSection.hidden = false;
 }
 
-// === CONTROLS ===
+// --- CONTROLS ---
 
 function updateControlsUi() {
   const applyBtn = document.getElementById("btn-apply");
@@ -433,18 +337,13 @@ function updateControlsUi() {
   const exportRegBtn = document.getElementById("btn-export-reg");
   const exportHipBtn = document.getElementById("btn-export-hip");
 
-  const hasMenu =
-    !!(appState && Array.isArray(appState.menu) && appState.menu.length);
-  const hasUndo = !!(appState && appState.hasUndo);
-
+  const hasMenu = !!(appState && appState.menu && appState.menu.length);
   if (applyBtn) applyBtn.disabled = !hasMenu;
   if (clearBtn) clearBtn.disabled = !hasMenu;
-
   if (undoBtn) {
-    undoBtn.disabled = !hasUndo;
-    undoBtn.style.display = hasUndo ? "inline-flex" : "none";
+    undoBtn.disabled = !appState || !appState.hasUndo;
+    undoBtn.style.display = (appState && appState.hasUndo) ? "inline-flex" : "none";
   }
-
   if (exportRegBtn) exportRegBtn.disabled = !hasMenu;
   if (exportHipBtn) exportHipBtn.disabled = !hasMenu;
 }
@@ -452,26 +351,18 @@ function updateControlsUi() {
 function wireControls() {
   if (controlsWired) return;
   controlsWired = true;
-
-  const genBtn = document.getElementById("btn-generate");
-  const applyBtn = document.getElementById("btn-apply");
-  const undoBtn = document.getElementById("btn-undo");
-  const clearBtn = document.getElementById("btn-clear");
-  const exportRegBtn = document.getElementById("btn-export-reg");
-  const exportHipBtn = document.getElementById("btn-export-hip");
-
-  if (genBtn) genBtn.addEventListener("click", handleGenerate);
-  if (applyBtn) applyBtn.addEventListener("click", handleApply);
-  if (undoBtn) undoBtn.addEventListener("click", handleUndo);
-  if (clearBtn) clearBtn.addEventListener("click", handleClear);
-  if (exportRegBtn) exportRegBtn.addEventListener("click", handleExportReg);
-  if (exportHipBtn) exportHipBtn.addEventListener("click", handleExportHip);
+  document.getElementById("btn-generate")?.addEventListener("click", handleGenerate);
+  document.getElementById("btn-apply")?.addEventListener("click", handleApply);
+  document.getElementById("btn-undo")?.addEventListener("click", handleUndo);
+  document.getElementById("btn-clear")?.addEventListener("click", handleClear);
+  document.getElementById("btn-export-reg")?.addEventListener("click", handleExportReg);
+  document.getElementById("btn-export-hip")?.addEventListener("click", handleExportHip);
 }
 
-// === LOCAL LOGIC (Validation, Cooldowns, Generation) ===
+// --- LOGIC HELPERS ---
 
 function getMealKeyFromSlot_(slot) {
-  const s = (slot || '').toString().toLowerCase();
+  const s = (slot || '').toLowerCase();
   if (s.includes('breakfast')) return 'breakfast';
   if (s.startsWith('lunch')) return 'lunch';
   if (s.includes('dinner')) return 'dinner';
@@ -481,25 +372,22 @@ function getMealKeyFromSlot_(slot) {
 }
 
 function getMealKeysFromMealStringMulti_(mealStr) {
-  const raw = (mealStr || '').toString().toLowerCase();
+  const raw = (mealStr || '').toLowerCase();
   if (!raw) return [];
   const keys = new Set();
-
   raw.split(';').forEach(part => {
     const s = part.trim();
-    if (!s) return;
     if (s.includes('breakfast')) keys.add('breakfast');
     else if (s.includes('lunch')) keys.add('lunch');
     else if (s.includes('dinner')) keys.add('dinner');
     else if (s.includes('snack1')) keys.add('snack1');
     else if (s.includes('snack2')) keys.add('snack2');
   });
-
   return Array.from(keys);
 }
 
 function getProteinCategory_(proteinStr) {
-  const s = (proteinStr || "").toString().toLowerCase();
+  const s = (proteinStr || "").toLowerCase();
   if (s.includes("chicken")) return "chicken";
   if (s.includes("beef")) return "beef";
   if (s.includes("fish") || s.includes("shrimp") || s.includes("salmon") || s.includes("tuna")) return "fish";
@@ -510,30 +398,20 @@ function buildHistoryMaps_(plates) {
   const plateLastSeen = {};
   const baseLastSeenByMeal = {};
   const baseLastSeenGlobal = {};
-
   (plates || []).forEach(p => {
-    const name = p.name;
-    const base = p.base || '';
     const lastSeenNum = Number(p.lastSeen) || 0;
-
-    plateLastSeen[name] = lastSeenNum;
-
-    if (base) {
-      if (!baseLastSeenGlobal[base] || lastSeenNum > baseLastSeenGlobal[base]) {
-        baseLastSeenGlobal[base] = lastSeenNum;
+    plateLastSeen[p.name] = lastSeenNum;
+    if (p.base) {
+      if (!baseLastSeenGlobal[p.base] || lastSeenNum > baseLastSeenGlobal[p.base]) {
+        baseLastSeenGlobal[p.base] = lastSeenNum;
       }
     }
-
-    const mealKeys = getMealKeysFromMealStringMulti_(p.meal);
-    mealKeys.forEach(mealKey => {
+    getMealKeysFromMealStringMulti_(p.meal).forEach(mealKey => {
       if (!baseLastSeenByMeal[mealKey]) baseLastSeenByMeal[mealKey] = {};
       const mMap = baseLastSeenByMeal[mealKey];
-      if (!mMap[base] || lastSeenNum > mMap[base]) {
-        mMap[base] = lastSeenNum;
-      }
+      if (!mMap[p.base] || lastSeenNum > mMap[p.base]) mMap[p.base] = lastSeenNum;
     });
   });
-
   return { plateLastSeen, baseLastSeenByMeal, baseLastSeenGlobal };
 }
 
@@ -541,13 +419,9 @@ function isPlateEligibleByCooldown_(plate, slot, settings, currentWeek, historyM
   const slotMealKey = getMealKeyFromSlot_(slot);
   if (slotMealKey === 'snack1') return true;
 
-  const { plateLastSeen, baseLastSeenGlobal } = historyMaps;
-  const mealKeys = getMealKeysFromMealStringMulti_(plate.meal || '');
-
   let cooldown = 0;
   let rotateByBase = false;
-
-  mealKeys.forEach(mKey => {
+  getMealKeysFromMealStringMulti_(plate.meal).forEach(mKey => {
     if (mKey === 'snack1') return;
     const cfg = settings.perMeal[mKey] || {};
     const cd = Number(cfg.cooldownWeeks) || 0;
@@ -561,454 +435,207 @@ function isPlateEligibleByCooldown_(plate, slot, settings, currentWeek, historyM
 
   if (cooldown <= 0) return true;
 
-  let lastSeenKey = 0;
-  if (rotateByBase) {
-    const base = plate.base || '';
-    lastSeenKey = base ? Number(baseLastSeenGlobal[base] || 0) : 0;
-  } else {
-    lastSeenKey = Number(plateLastSeen[plate.name] || 0);
-  }
-
+  const lastSeenKey = rotateByBase ? (plate.base ? Number(historyMaps.baseLastSeenGlobal[plate.base] || 0) : 0) : Number(historyMaps.plateLastSeen[plate.name] || 0);
   if (!lastSeenKey) return true;
   return (currentWeek - lastSeenKey) >= cooldown;
 }
 
 function plateAllowedForSlot_(plate, slot, program, settings) {
-  const mealRaw = (plate.meal || '').toString().toLowerCase();
-  const slotLower = (slot || '').toString().toLowerCase();
-
-  if (slotLower.startsWith('lunch')) {
-    if (!mealRaw.includes('lunch')) return false;
-  } else {
-    if (!mealRaw.includes(slotLower)) return false;
-  }
+  const mealRaw = (plate.meal || '').toLowerCase();
+  const slotLower = (slot || '').toLowerCase();
+  if (slotLower.startsWith('lunch')) { if (!mealRaw.includes('lunch')) return false; }
+  else { if (!mealRaw.includes(slotLower)) return false; }
 
   const isVeg = !!plate.vegetarian;
   const isHip = (program === 'HIP');
-
-  const allowMeatInLunchB = isHip
-    ? !!settings.hipAllowMeatInLunchB
-    : !!settings.allowMeatInLunchB;
+  const allowMeatInLunchB = isHip ? !!settings.hipAllowMeatInLunchB : !!settings.allowMeatInLunchB;
 
   if (slotLower === 'lunch a' && isVeg) return false;
-
-  if (slotLower === 'lunch b' && !allowMeatInLunchB) {
-    if (!isVeg) return false;
-  }
-
+  if (slotLower === 'lunch b' && !allowMeatInLunchB && !isVeg) return false;
   return true;
 }
 
-function buildEligibleListForSlot_(
-  menuFromUi,
-  platesAll,
-  settings,
-  program,
-  dayIndex,
-  slot,
-  currentWeek,
-  historyMaps
-) {
+function buildEligibleListForSlot_(menuFromUi, platesAll, settings, program, dayIndex, slot, currentWeek, historyMaps) {
   const isHip = (program === 'HIP');
-
-  const normalizedMenu = Array.isArray(menuFromUi) ? menuFromUi.map(row => ({
-    dayIndex: Number(row.dayIndex) || 1,
-    dayLabel: row.dayLabel || ('Day ' + (Number(row.dayIndex) || 1)),
-    slot: row.slot,
-    regularPlateName: row.regularPlateName || '',
-    hipPlateName: row.hipPlateName || '',
-    isOff: !!row.isOff
-  })) : [];
-
   const mealKeyForSlot = getMealKeyFromSlot_(slot);
 
-  const usedBasesByMeal = {
-    breakfast: new Set(), lunch: new Set(),
-    dinner: new Set(), snack1: new Set(), snack2: new Set(), other: new Set()
-  };
-  const usedPlatesByMeal = {
-    breakfast: new Set(), lunch: new Set(),
-    dinner: new Set(), snack1: new Set(), snack2: new Set(), other: new Set()
-  };
+  const usedBasesByMeal = {};
+  const usedPlatesByMeal = {};
   const usedPlatesGlobal = new Set();
+  
+  ["breakfast","lunch","dinner","snack1","snack2"].forEach(k => {
+     usedBasesByMeal[k] = new Set();
+     usedPlatesByMeal[k] = new Set();
+  });
 
-  normalizedMenu.forEach(row => {
-    const d = row.dayIndex;
-    const rowSlot = row.slot;
+  menuFromUi.forEach(row => {
     if (row.isOff) return;
+    if (Number(row.dayIndex) === dayIndex && row.slot === slot) return;
 
-    if (d === dayIndex && rowSlot === slot) {
-      return;
-    }
-
-    const plateName = isHip ? (row.hipPlateName || '') : (row.regularPlateName || '');
+    const plateName = isHip ? (row.hipPlateName) : (row.regularPlateName);
     if (!plateName) return;
-    const plateByName = appState && appState.plateByName ? appState.plateByName : null;
-    const plate = plateByName ? plateByName[plateName] : platesAll.find(p => p.name === plateName);
+    const plate = appState.plateByName[plateName] || platesAll.find(p => p.name === plateName);
     if (!plate) return;
 
-    const mKey = getMealKeyFromSlot_(rowSlot);
-    const base = plate.base || '';
-
-    const rawMealCfg = settings.perMeal[mKey] || {};
-    const mealCfg = {
-      cooldownWeeks: Number(rawMealCfg.cooldownWeeks) || 0,
-      rotateByBase: !!rawMealCfg.rotateByBase,
-      uniqueByBaseInWeek: mKey === 'snack1' ? false : !!rawMealCfg.uniqueByBaseInWeek
-    };
-
+    const mKey = getMealKeyFromSlot_(row.slot);
+    const mealCfg = settings.perMeal[mKey] || {};
     if (mKey !== 'snack1') {
-      if (mealCfg.uniqueByBaseInWeek) {
-        usedBasesByMeal[mKey].add(base);
-      } else {
-        usedPlatesByMeal[mKey].add(plateName);
-      }
+      if (mealCfg.uniqueByBaseInWeek && plate.base) usedBasesByMeal[mKey].add(plate.base);
+      else usedPlatesByMeal[mKey].add(plateName);
       usedPlatesGlobal.add(plateName);
     }
   });
 
-  const currentRow = normalizedMenu.find(
-    r => r.dayIndex === dayIndex && r.slot === slot
-  ) || null;
-  const currentName = currentRow
-    ? (isHip ? (currentRow.hipPlateName || '') : (currentRow.regularPlateName || ''))
-    : '';
-
   const rawMealCfg = settings.perMeal[mealKeyForSlot] || {};
-  const mealCfg = {
-    cooldownWeeks: Number(rawMealCfg.cooldownWeeks) || 0,
-    rotateByBase: !!rawMealCfg.rotateByBase,
-    uniqueByBaseInWeek: mealKeyForSlot === 'snack1' ? false : !!rawMealCfg.uniqueByBaseInWeek
-  };
+  const mealCfg = { uniqueByBaseInWeek: mealKeyForSlot === 'snack1' ? false : !!rawMealCfg.uniqueByBaseInWeek };
 
-  const eligible = [];
+  const currentRow = menuFromUi.find(r => Number(r.dayIndex) === dayIndex && r.slot === slot);
+  const currentName = currentRow ? (isHip ? currentRow.hipPlateName : currentRow.regularPlateName) : "";
 
-  platesAll.forEach(plate => {
-    if (!plateAllowedForSlot_(plate, slot, program, settings)) return;
-    if (!isPlateEligibleByCooldown_(plate, slot, settings, currentWeek, historyMaps)) return;
-
-    const name = plate.name;
-    const base = plate.base || '';
-
+  return platesAll.filter(plate => {
+    if (!plateAllowedForSlot_(plate, slot, program, settings)) return false;
+    if (!isPlateEligibleByCooldown_(plate, slot, settings, currentWeek, historyMaps)) return false;
     if (mealKeyForSlot !== 'snack1') {
-      if (usedPlatesGlobal.has(name) && name !== currentName) return;
-
-      const usedBaseSet = usedBasesByMeal[mealKeyForSlot];
-      const usedPlateSet = usedPlatesByMeal[mealKeyForSlot];
-
+      if (usedPlatesGlobal.has(plate.name) && plate.name !== currentName) return false;
       if (mealCfg.uniqueByBaseInWeek) {
-        if (usedBaseSet.has(base) && name !== currentName) return;
+        if (plate.base && usedBasesByMeal[mealKeyForSlot].has(plate.base) && plate.name !== currentName) return false;
       } else {
-        if (usedPlateSet.has(name) && name !== currentName) return;
+        if (usedPlatesByMeal[mealKeyForSlot].has(plate.name) && plate.name !== currentName) return false;
       }
     }
-    eligible.push(plate);
-  });
-
-  eligible.sort((a, b) => {
-    const na = (a.name || '').toString();
-    const nb = (b.name || '').toString();
-    return na.localeCompare(nb);
-  });
-
-  return eligible.map(p => ({
-    name: p.name,
-    base: p.base || '',
-    family: p.family || '',
-    protein: p.protein || '',
-    vegetarian: !!p.vegetarian
-  }));
+    return true;
+  }).sort((a,b) => (a.name||"").localeCompare(b.name||""));
 }
 
 function getProgramPlatesLocal(program, allPlates) {
   const isHip = (program === "HIP");
-  const result = [];
-  (allPlates || []).forEach((r) => {
-    if (!r || !r.active) return;
-    const meal = isHip ? (r.hipMeal || "") : (r.mealRegular || "");
-    if (!meal) return;
-    const clone = Object.assign({}, r);
-    clone.meal = meal;
-    result.push(clone);
-  });
-  return result;
+  return (allPlates || []).filter(r => r && r.active && (isHip ? r.hipMeal : r.mealRegular)).map(r => ({
+    ...r, meal: isHip ? r.hipMeal : r.mealRegular
+  }));
 }
 
-// === GENERATION LOGIC (PORTED FROM BACKEND) ===
+// --- GENERATION LOGIC ---
 
 function generateMenuForProgram_(menu, program, settings, allPlates, currentWeek) {
   const platesAll = getProgramPlatesLocal(program, allPlates);
-  if (!platesAll.length) {
-    if (program === "HIP") return menu;
-    throw new Error("No active plates for program " + program);
-  }
-
-  // Pre-calculate history maps for generation
+  if (!platesAll.length) return menu;
+  
   const historyMaps = buildHistoryMaps_(platesAll);
-
-  // Limits
+  const limits = settings.lunchAProteinLimits || { enabled: false };
   const lunchA_counts = { chicken: 0, beef: 0, fish: 0 };
-  const limits = settings.lunchAProteinLimits || { enabled: false, chicken: 3, beef: 2, fish: 1 };
   const isHip = program === "HIP";
 
-  // Pre-scan existing filled slots in this program to populate usage counts
-  const usedBasesByMeal = { breakfast: new Set(), lunch: new Set(), dinner: new Set(), snack1: new Set(), snack2: new Set(), other: new Set() };
-  const usedPlatesByMeal = { breakfast: new Set(), lunch: new Set(), dinner: new Set(), snack1: new Set(), snack2: new Set(), other: new Set() };
+  const usedBasesByMeal = {};
+  const usedPlatesByMeal = {};
   const usedPlatesGlobal = new Set();
-  
-  // Also track REG plate reference for HIP matching if needed
-  let regPlateByName = {};
-  if (isHip) {
-    const platesREG = getProgramPlatesLocal("REG", allPlates);
-    platesREG.forEach((p) => { regPlateByName[p.name] = p; });
-  }
+  ["breakfast","lunch","dinner","snack1","snack2"].forEach(k => { usedBasesByMeal[k] = new Set(); usedPlatesByMeal[k] = new Set(); });
 
+  let regPlateByName = {};
+  if (isHip) getProgramPlatesLocal("REG", allPlates).forEach(p => { regPlateByName[p.name] = p; });
+
+  // Pre-scan
   menu.forEach(row => {
     if (row.isOff) return;
     const pName = isHip ? row.hipPlateName : row.regularPlateName;
     if (pName) {
-      // Update limits
-      if (row.slot === "Lunch A") {
-        const plate = platesAll.find(p => p.name === pName);
-        if (plate) {
+      const plate = platesAll.find(p => p.name === pName);
+      if (plate) {
+        if (row.slot === "Lunch A") {
           const cat = getProteinCategory_(plate.protein);
           if (lunchA_counts[cat] !== undefined) lunchA_counts[cat]++;
         }
-      }
-      
-      // Update uniqueness trackers
-      const plate = platesAll.find(p => p.name === pName);
-      if (plate) {
-         const mealKey = getMealKeyFromSlot_(row.slot);
-         const base = plate.base || "";
-         const mealCfg = settings.perMeal[mealKey] || { uniqueByBaseInWeek: false };
-         usedPlatesGlobal.add(plate.name);
-         if (mealCfg.uniqueByBaseInWeek && mealKey !== "snack1") usedBasesByMeal[mealKey].add(base);
-         else usedPlatesByMeal[mealKey].add(plate.name);
+        const mKey = getMealKeyFromSlot_(row.slot);
+        const mealCfg = settings.perMeal[mKey] || {};
+        usedPlatesGlobal.add(plate.name);
+        if (mealCfg.uniqueByBaseInWeek && mKey !== "snack1" && plate.base) usedBasesByMeal[mKey].add(plate.base);
+        else usedPlatesByMeal[mKey].add(plate.name);
       }
     }
   });
 
-  // Loop through menu and fill blanks
   for (let i = 0; i < menu.length; i++) {
     const row = menu[i];
     if (row.isOff) continue;
-    const existingName = isHip ? row.hipPlateName : row.regularPlateName;
-    if (existingName) continue;
+    if (isHip ? row.hipPlateName : row.regularPlateName) continue;
 
     const { slot } = row;
     const mealKey = getMealKeyFromSlot_(slot);
-    const rawMealCfg = settings.perMeal[mealKey] || {};
-    const mealCfg = {
-      cooldownWeeks: Number(rawMealCfg.cooldownWeeks) || 0,
-      rotateByBase: !!rawMealCfg.rotateByBase,
-      uniqueByBaseInWeek: mealKey === "snack1" ? false : !!rawMealCfg.uniqueByBaseInWeek,
-    };
+    const mealCfg = settings.perMeal[mealKey] || {};
+    const uniqueBase = mealKey !== "snack1" && !!mealCfg.uniqueByBaseInWeek;
 
-    // Filter candidates
-    let candidates = platesAll.filter((p) =>
+    let candidates = platesAll.filter(p =>
         plateAllowedForSlot_(p, slot, program, settings) &&
         isPlateEligibleByCooldown_(p, slot, settings, currentWeek, historyMaps)
     );
 
-    // Filter by Lunch A limits
     if (slot === "Lunch A" && limits.enabled) {
       candidates = candidates.filter(p => {
         const cat = getProteinCategory_(p.protein);
-        if (lunchA_counts[cat] !== undefined) return lunchA_counts[cat] < limits[cat];
-        return true;
+        return (lunchA_counts[cat] === undefined) || (lunchA_counts[cat] < limits[cat]);
       });
     }
 
     if (!candidates.length) continue;
-
-    // Filter by uniqueness (Global)
-    let filtered = candidates;
-    if (mealKey !== "snack1") filtered = candidates.filter((p) => !usedPlatesGlobal.has(p.name));
+    if (mealKey !== "snack1") candidates = candidates.filter(p => !usedPlatesGlobal.has(p.name));
     
-    if (!filtered.length) continue;
-
-    const usedBaseSet = usedBasesByMeal[mealKey];
-    const usedPlateSet = usedPlatesByMeal[mealKey];
-
-    // Filter by uniqueness (Base or Plate per meal type)
-    let filteredUnique = filtered.filter((p) => {
-      const base = p.base || "";
-      if (mealCfg.uniqueByBaseInWeek && mealKey !== "snack1") return !usedBaseSet.has(base);
-      else return !usedPlateSet.has(p.name);
+    let filteredUnique = candidates.filter(p => {
+      if (uniqueBase) return p.base ? !usedBasesByMeal[mealKey].has(p.base) : true;
+      return !usedPlatesByMeal[mealKey].has(p.name);
     });
 
     if (!filteredUnique.length) continue;
 
     let chosen = null;
-
-    // Sync Logic with cascade
-    if (isHip && ["Breakfast", "Lunch A", "Snack1", "Snack2"].includes(slot)) {
-      const regName = row.regularPlateName;
-      const regPlate = regName ? regPlateByName[regName] : null;
-
-      if (regPlate) {
-        // 1. Exact Name
-        const exactMatch = filteredUnique.find(p => p.name === regName);
-        if (exactMatch) chosen = exactMatch;
-        
-        // 2. Same Base
-        if (!chosen && regPlate.base) {
-          const baseMatches = filteredUnique.filter(p => p.base === regPlate.base);
-          if (baseMatches.length > 0) {
-            chosen = baseMatches[Math.floor(Math.random() * baseMatches.length)];
-          }
-        }
-
-        // 3. Same Family
-        if (!chosen && regPlate.family) {
-          const familyMatches = filteredUnique.filter(p => p.family === regPlate.family);
-          if (familyMatches.length > 0) {
-            chosen = familyMatches[Math.floor(Math.random() * familyMatches.length)];
-          }
-        }
-
-        // 4. Same Protein
-        if (!chosen && regPlate.protein) {
-          const proteinMatches = filteredUnique.filter(p => p.protein === regPlate.protein);
-          if (proteinMatches.length > 0) {
-            chosen = proteinMatches[Math.floor(Math.random() * proteinMatches.length)];
-          }
-        }
-      }
+    if (isHip && ["Breakfast", "Lunch A", "Snack1", "Snack2"].includes(slot) && row.regularPlateName) {
+       const regPlate = regPlateByName[row.regularPlateName];
+       if (regPlate) {
+         chosen = filteredUnique.find(p => p.name === regPlate.name) ||
+                  (regPlate.base && filteredUnique.filter(p => p.base === regPlate.base).sort(()=>0.5-Math.random())[0]) ||
+                  (regPlate.family && filteredUnique.filter(p => p.family === regPlate.family).sort(()=>0.5-Math.random())[0]) ||
+                  (regPlate.protein && filteredUnique.filter(p => p.protein === regPlate.protein).sort(()=>0.5-Math.random())[0]);
+       }
     }
 
-    if (!chosen) {
-      chosen = filteredUnique[Math.floor(Math.random() * filteredUnique.length)];
-    }
+    if (!chosen) chosen = filteredUnique[Math.floor(Math.random() * filteredUnique.length)];
     
-    if (!chosen) continue;
+    if (isHip) row.hipPlateName = chosen.name; else row.regularPlateName = chosen.name;
 
-    // Assign
-    if (isHip) row.hipPlateName = chosen.name;
-    else row.regularPlateName = chosen.name;
-
-    // Update trackers
     if (slot === "Lunch A") {
       const cat = getProteinCategory_(chosen.protein);
       if (lunchA_counts[cat] !== undefined) lunchA_counts[cat]++;
     }
-
-    const base = chosen.base || "";
     if (mealKey !== "snack1") {
-      if (mealCfg.uniqueByBaseInWeek) usedBasesByMeal[mealKey].add(base);
+      if (uniqueBase && chosen.base) usedBasesByMeal[mealKey].add(chosen.base);
       else usedPlatesByMeal[mealKey].add(chosen.name);
       usedPlatesGlobal.add(chosen.name);
     }
   }
-
   return menu;
 }
 
 function generateMenuLocal_(currentMenu, settings, allPlates) {
   const days = Number(settings.days) || 6;
-  const slots = (settings.slots && settings.slots.length) ? settings.slots : DEFAULT_SLOTS;
+  const slots = (settings.slots && settings.slots.length) ? settings.slots : FALLBACK_SLOTS;
   const currentWeek = Number(appState.currentWeek) || 0;
 
-  // 1. Build skeleton if needed
   let menu = [];
   if (Array.isArray(currentMenu) && currentMenu.length) {
-    // copy to avoid mutation of state directly until done
     menu = currentMenu.map(row => ({...row}));
   } else {
     for (let dayIndex = 1; dayIndex <= days; dayIndex++) {
-      const dayLabel = "Day " + dayIndex;
-      for (let s = 0; s < slots.length; s++) {
-        menu.push({ dayIndex, dayLabel, slot: slots[s], regularPlateName: "", hipPlateName: "", isOff: false });
-      }
+      slots.forEach(slot => {
+        menu.push({ dayIndex, dayLabel: "Day " + dayIndex, slot, regularPlateName: "", hipPlateName: "", isOff: false });
+      });
     }
   }
 
-  // 2. Sync Logic (if Reg chosen but HIP empty, copy if allowed)
-  const syncSlots = ["Breakfast", "Lunch A", "Snack1", "Snack2"];
-  const platesREG = getProgramPlatesLocal("REG", allPlates);
-  const platesHIP = getProgramPlatesLocal("HIP", allPlates);
-  const regNameSet = new Set(platesREG.map((p) => p.name));
-  const hipNameSet = new Set(platesHIP.map((p) => p.name));
-  
-  // Create Lookup for REG plates to do similarity checks
-  const regPlateByName = {};
-  platesREG.forEach(p => { regPlateByName[p.name] = p; });
-
-  menu.forEach((row) => {
-    if (row.isOff) return;
-    // Validate existing names against bank
-    if (row.regularPlateName && !regNameSet.has(row.regularPlateName)) row.regularPlateName = "";
-    if (row.hipPlateName && !hipNameSet.has(row.hipPlateName)) row.hipPlateName = "";
-
-    if (!syncSlots.includes(row.slot)) return;
-    if (row.regularPlateName && !row.hipPlateName && hipNameSet.has(row.regularPlateName)) {
-      row.hipPlateName = row.regularPlateName;
-    }
-    else if (!row.regularPlateName && row.hipPlateName && regNameSet.has(row.hipPlateName)) {
-      row.regularPlateName = row.hipPlateName;
-    }
-  });
-
-  // 3. Generate REG
+  // Generate REG then HIP
   menu = generateMenuForProgram_(menu, "REG", settings, allPlates, currentWeek);
-
-  // 4. Generate HIP
   menu = generateMenuForProgram_(menu, "HIP", settings, allPlates, currentWeek);
-
-  // 5. Fill Snacks (if still empty)
-  const fillSnacks = (program) => {
-    const platesAll = getProgramPlatesLocal(program, allPlates);
-    const historyMaps = buildHistoryMaps_(platesAll);
-    menu.forEach(row => {
-      if (row.isOff) return;
-      if (!row.slot.toLowerCase().includes('snack1')) return;
-      const currentVal = program === 'REG' ? row.regularPlateName : row.hipPlateName;
-      if (currentVal) return;
-
-      const candidates = platesAll.filter(p => 
-        plateAllowedForSlot_(p, row.slot, program, settings) &&
-        isPlateEligibleByCooldown_(p, row.slot, settings, currentWeek, historyMaps)
-      );
-      if (candidates.length > 0) {
-        let chosen = null;
-        
-        // Sync logic cascade for Snacks
-        if (program === 'HIP' && row.regularPlateName) {
-           const regPlate = regPlateByName[row.regularPlateName];
-           if (regPlate) {
-             const exact = candidates.find(p => p.name === regPlate.name);
-             if (exact) chosen = exact;
-             else if (regPlate.base) {
-               const bMatches = candidates.filter(p => p.base === regPlate.base);
-               if (bMatches.length) chosen = bMatches[Math.floor(Math.random() * bMatches.length)];
-             }
-             else if (!chosen && regPlate.family) {
-               const fMatches = candidates.filter(p => p.family === regPlate.family);
-               if (fMatches.length) chosen = fMatches[Math.floor(Math.random() * fMatches.length)];
-             }
-             else if (!chosen && regPlate.protein) {
-               const pMatches = candidates.filter(p => p.protein === regPlate.protein);
-               if (pMatches.length) chosen = pMatches[Math.floor(Math.random() * pMatches.length)];
-             }
-           }
-        }
-        
-        if (!chosen) {
-           chosen = candidates[Math.floor(Math.random() * candidates.length)];
-        }
-        
-        if (program === 'REG') row.regularPlateName = chosen.name;
-        else row.hipPlateName = chosen.name;
-      }
-    });
-  };
-  fillSnacks("REG");
-  fillSnacks("HIP");
-
   return menu;
 }
 
+// --- STATE MANAGEMENT ---
 
 function initializeDerivedState() {
   if (!appState) return;
@@ -1017,377 +644,159 @@ function initializeDerivedState() {
   appState.platesHIP = getProgramPlatesLocal("HIP", plates);
   appState.historyMapsREG = appState.platesREG.length ? buildHistoryMaps_(appState.platesREG) : null;
   appState.historyMapsHIP = appState.platesHIP.length ? buildHistoryMaps_(appState.platesHIP) : null;
-
-  // NEW: quick lookup map
   appState.plateByName = {};
-  plates.forEach((p) => {
-    if (p && p.name) {
-      appState.plateByName[p.name] = p;
-    }
-  });
+  plates.forEach(p => { if(p.name) appState.plateByName[p.name] = p; });
 }
-
-
-// === LOAD / SAVE STATE + ELIGIBLE MAP ===
 
 async function saveMenu() {
   if (!appState) return;
   await apiPost("savemenu", { menu: appState.menu || [] });
 }
 
-async function loadEligibleMap() {
-  if (!appState || !Array.isArray(appState.menu)) {
-    if (appState) appState.eligibleMap = null;
-    return;
-  }
-  const menu = appState.menu || [];
-  if (!menu.length) {
-    appState.eligibleMap = null;
-    return;
-  }
-
-  // Compute a full eligible map locally (no backend call).
-  const days = Number(appState.settings && appState.settings.days) || 6;
-  const slots = (appState.settings && Array.isArray(appState.settings.slots) && appState.settings.slots.length)
-    ? appState.settings.slots
-    : getSlotsOrder();
-
-  const eligibleMap = { REG: {}, HIP: {} };
-  const currentWeek = Number(appState.currentWeek) || 0;
-
-  const platesREG = appState.platesREG || getProgramPlatesLocal("REG", appState.plates || []);
-  const platesHIP = appState.platesHIP || getProgramPlatesLocal("HIP", appState.plates || []);
-  const historyMapsREG = appState.historyMapsREG || (platesREG.length ? buildHistoryMaps_(platesREG) : null);
-  const historyMapsHIP = appState.historyMapsHIP || (platesHIP.length ? buildHistoryMaps_(platesHIP) : null);
-
-  ["REG", "HIP"].forEach((program) => {
-    const platesAll = program === "REG" ? platesREG : platesHIP;
-    const historyMaps = program === "REG" ? historyMapsREG : historyMapsHIP;
-    eligibleMap[program] = {};
-    for (let dayIndex = 1; dayIndex <= days; dayIndex++) {
-      const dayKey = String(dayIndex);
-      eligibleMap[program][dayKey] = {};
-      for (let i = 0; i < slots.length; i++) {
-        const slot = slots[i];
-        const list = buildEligibleListForSlot_(
-          menu,
-          platesAll,
-          appState.settings,
-          program,
-          dayIndex,
-          slot,
-          currentWeek,
-          historyMaps
-        );
-        eligibleMap[program][dayKey][slot] = list;
-      }
-    }
-  });
-
-  appState.eligibleMap = eligibleMap;
-}
-
-
 async function loadState() {
   setStatus("Loading state from Google Sheets...");
   const state = await apiGet("state");
   appState = state;
-
-  // Precompute derived data used for eligibility checks.
   initializeDerivedState();
-
-  // Optionally compute a full eligible map once (not strictly required for per-slot).
-  await loadEligibleMap();
-
-  setStatus("Loaded from backend.");
+  setStatus("Loaded.");
   renderSummary(appState);
   renderMenu();
   updateControlsUi();
 }
 
-
-// === BUTTON HANDLERS ===
+// --- HANDLERS ---
 
 async function handleGenerate() {
   await withButtonBusy("btn-generate", "Generating...", async () => {
     try {
-      setStatus("Generating menu (client-side rules)...");
-      const currentMenu = (appState && appState.menu) || [];
-      const settings = (appState && appState.settings) || {};
-      const allPlates = (appState && appState.plates) || [];
-      
-      // Run generation locally
-      const newMenu = generateMenuLocal_(currentMenu, settings, allPlates);
-
-      if (!appState) appState = {};
+      setStatus("Generating menu...");
+      const newMenu = generateMenuLocal_(appState.menu, appState.settings, appState.plates);
       appState.menu = newMenu;
-
-      // Save the result to backend
       await saveMenu();
-
       renderMenu();
       updateControlsUi();
       setStatus("Menu generated.");
     } catch (err) {
       console.error(err);
-      setStatus("Error generating menu: " + (err.message || err));
+      setStatus("Error: " + err.message);
     }
   });
 }
 
 async function handleApply() {
   await withButtonBusy("btn-apply", "Applying...", async () => {
+    if (!confirm('Apply this menu and update plate history?')) return;
     try {
-      if (!appState || !Array.isArray(appState.menu) || !appState.menu.length) {
-        setStatus("No menu to apply.");
-        return;
-      }
-      // confirmation added in section 4 below
-      if (!confirm('Apply this menu and update plate history in the Sheet? You can undo once.')) {
-        setStatus("Apply cancelled.");
-        return;
-      }
-
-      setStatus("Applying menu (updating history in Sheet)...");
+      setStatus("Applying menu...");
       const info = await apiPost("applymenu", { menu: appState.menu });
-      setStatus(
-        `Menu applied. Week ${info.currentWeek}, updated ${info.updatedCount} plates.`
-      );
+      setStatus(`Applied. Week ${info.currentWeek}, updated ${info.updatedCount} plates.`);
       await loadState();
     } catch (err) {
       console.error(err);
-      setStatus("Error applying menu: " + (err.message || err));
+      setStatus("Error: " + err.message);
     }
   });
 }
 
 async function handleClear() {
   await withButtonBusy("btn-clear", "Clearing...", async () => {
+    if (!confirm("Clear this week’s menu?")) return;
     try {
-      if (!appState || !Array.isArray(appState.menu) || !appState.menu.length) {
-        setStatus("No menu to clear.");
-        return;
-      }
-
-      if (
-        !confirm(
-          "Clear this week’s menu? This will not affect history or the plate bank."
-        )
-      ) {
-        setStatus("Clear cancelled.");
-        return;
-      }
-
-      setStatus("Clearing menu...");
-
-      const newMenu = await apiPost("clearmenu", {});
-
-      if (!Array.isArray(newMenu)) {
-        setStatus("Error clearing menu: invalid response from server.");
-        return;
-      }
-
-      if (!appState) appState = {};
-      appState.menu = newMenu;
-      
-      // FIX: Explicitly tell frontend that Undo is gone
-      appState.hasUndo = false; 
-
-      initializeDerivedState();
+      setStatus("Clearing...");
+      appState.menu = await apiPost("clearmenu", {});
+      appState.hasUndo = false;
       renderSummary(appState);
       renderMenu();
       updateControlsUi();
-
       setStatus("Menu cleared.");
     } catch (err) {
       console.error(err);
-      setStatus("Error clearing menu: " + (err.message || err));
+      setStatus("Error: " + err.message);
     }
   });
 }
 
 async function handleUndo() {
   await withButtonBusy("btn-undo", "Undoing...", async () => {
+    if (!confirm("Undo last Apply?")) return;
     try {
-      if (!appState || !appState.hasUndo) {
-        setStatus("Nothing to undo.");
-        return;
-      }
-
-      if (!confirm("Undo the last Apply and restore previous plate history?")) {
-        setStatus("Undo cancelled.");
-        return;
-      }
-
-      setStatus("Undoing last apply...");
+      setStatus("Undoing...");
       const info = await apiPost("undomenu", {});
-      setStatus(
-        `Undo complete. Restored ${info.restoredCount} plates. Current week: ${info.currentWeek}.`
-      );
+      setStatus(`Restored ${info.restoredCount} plates.`);
       await loadState();
     } catch (err) {
       console.error(err);
-      setStatus("Error undoing: " + (err.message || err));
+      setStatus("Error: " + err.message);
     }
   });
 }
 
 async function handleSlotSelectChange(profile, dayIndex, slot, newName) {
-  try {
-    if (!appState) {
-      setStatus("State not loaded yet.");
-      return;
-    }
-    if (!Array.isArray(appState.menu)) {
-      appState.menu = [];
-    }
+  if (!appState) return;
+  let row = appState.menu.find(r => Number(r.dayIndex) === dayIndex && r.slot === slot);
+  if (!row) return; // Should not happen if menu exists
+  
+  if (profile === "HIP") row.hipPlateName = newName || "";
+  else row.regularPlateName = newName || "";
+  if (newName) row.isOff = false;
 
-    const di = Number(dayIndex) || 1;
-    const slotName = slot;
-
-    let row =
-      appState.menu.find(
-        (r) => Number(r.dayIndex) === di && r.slot === slotName
-      ) || null;
-
-    if (!row) {
-      row = {
-        dayIndex: di,
-        dayLabel: "Day " + di,
-        slot: slotName,
-        regularPlateName: "",
-        hipPlateName: "",
-        isOff: false,
-      };
-      appState.menu.push(row);
-    }
-
-    if (profile === "HIP") {
-      row.hipPlateName = newName || "";
-    } else {
-      row.regularPlateName = newName || "";
-    }
-
-    if (newName) {
-      appState.menu.forEach((r) => {
-        if (Number(r.dayIndex) === di) {
-          r.isOff = false;
-        }
-      });
-    }
-
-    // Optimistic UI update, backend sync is debounced
-    renderMenu();
-    updateControlsUi();
-    setStatus("Slot updated.");
-    scheduleMenuSync();
-  } catch (err) {
-    console.error(err);
-    setStatus("Error updating slot: " + (err.message || err));
-  }
+  renderMenu();
+  updateControlsUi();
+  setStatus("Slot updated.");
+  scheduleMenuSync();
 }
 
 async function handleDayOffToggle(dayIndex, isOff) {
-  try {
-    if (!appState || !Array.isArray(appState.menu)) return;
-
-    const di = Number(dayIndex) || 1;
-    const off = !!isOff;
-
-    appState.menu.forEach((r) => {
-      if (Number(r.dayIndex) === di) {
-        r.isOff = off;
-        if (off) {
-          // When marking a day off, clear its slots so the view updates immediately
-          r.regularPlateName = "";
-          r.hipPlateName = "";
-        }
-      }
-    });
-
-    // Optimistic UI update, then debounced backend sync
-    renderMenu();
-    updateControlsUi();
-    setStatus(off ? "Day marked as off." : "Day re-enabled.");
-    scheduleMenuSync();
-  } catch (err) {
-    console.error(err);
-    setStatus("Error updating day-off state: " + (err.message || err));
-  }
+  if (!appState) return;
+  appState.menu.forEach(r => {
+    if (Number(r.dayIndex) === dayIndex) {
+      r.isOff = !!isOff;
+      if (isOff) { r.regularPlateName = ""; r.hipPlateName = ""; }
+    }
+  });
+  renderMenu();
+  updateControlsUi();
+  scheduleMenuSync();
 }
 
-// === EXPORT HANDLERS ===
+// --- EXPORT HANDLERS ---
 
 function prepareExportDataLocal(program) {
-  if (!appState || !Array.isArray(appState.menu)) return null;
+  if (!appState || !appState.menu) return null;
   const settings = appState.settings || {};
-  const days = Number(settings.days) || 6;
-  const slots = settings.slots || DEFAULT_SLOTS;
-  
-  const menuByDay = {};
-  const offDaysSet = {};
-  
-  appState.menu.forEach((row) => {
-    const d = Number(row.dayIndex) || 0;
-    if (row.isOff) { offDaysSet[d] = true; return; }
-    const plateName = program === "HIP" ? row.hipPlateName : row.regularPlateName;
-    if (!plateName) return;
-    if (!menuByDay[d]) menuByDay[d] = [];
-    menuByDay[d].push({ slot: row.slot, plateName });
-  });
-
-  const offDays = Object.keys(offDaysSet).map((n) => Number(n));
-  
-  // Hardcoded for now, or match existing logic
-  const menuNumber = appState.currentWeek || 0; 
-  
   return {
-    title: "MENU " + menuNumber,
+    title: "MENU " + (appState.currentWeek || 0),
     subtitle: program === "HIP" ? "High in protein" : "",
-    program: program,
-    days,
-    slots,
-    menuByDay,
-    offDays,
+    program,
+    days: settings.days || 6,
+    slots: settings.slots || FALLBACK_SLOTS,
+    menuByDay: groupMenuByDay(appState.menu.filter(r=>!r.isOff && (program==="HIP"?r.hipPlateName:r.regularPlateName)).map(r=>({slot:r.slot, plateName: program==="HIP"?r.hipPlateName:r.regularPlateName, dayIndex:r.dayIndex}))),
+    offDays: appState.menu.filter(r=>r.isOff).map(r=>r.dayIndex),
     backgroundUrl: "/menu-bg.jpg",
   };
 }
 
-async function handleExportReg() {
-  await withButtonBusy("btn-export-reg", "Exporting...", async () => {
+// Shared export rendering logic from html2canvas (Simplified call)
+async function doExport(program, btnId) {
+  await withButtonBusy(btnId, "Exporting...", async () => {
     try {
-      if (!appState || !Array.isArray(appState.menu) || !appState.menu.length) {
-        setStatus("No menu to export.");
-        return;
-      }
-      setStatus("Exporting Regular JPG...");
-      const data = prepareExportDataLocal("REG");
+      setStatus(`Exporting ${program}...`);
+      const data = prepareExportDataLocal(program);
+      // We assume renderAndDownloadJpgFromExportData exists globally or we define it here. 
+      // Since it was in the original script and is large, I'll assume we keep it or import it.
+      // BUT for module safety, let's assume it is defined below or imported. 
+      // *For this fix, I will copy the function into this file to ensure it works.*
       renderAndDownloadJpgFromExportData(data);
-      setStatus("Regular JPG ready for download.");
+      setStatus(`${program} JPG ready.`);
     } catch (err) {
       console.error(err);
-      setStatus("Error exporting Regular JPG: " + (err.message || err));
+      setStatus("Error: " + err.message);
     }
   });
 }
 
-async function handleExportHip() {
-  await withButtonBusy("btn-export-hip", "Exporting...", async () => {
-    try {
-      if (!appState || !Array.isArray(appState.menu) || !appState.menu.length) {
-        setStatus("No menu to export.");
-        return;
-      }
-      setStatus("Exporting HIP JPG...");
-      const data = prepareExportDataLocal("HIP");
-      renderAndDownloadJpgFromExportData(data);
-      setStatus("HIP JPG ready for download.");
-    } catch (err) {
-      console.error(err);
-      setStatus("Error exporting HIP JPG: " + (err.message || err));
-    }
-  });
-}
+function handleExportReg() { doExport("REG", "btn-export-reg"); }
+function handleExportHip() { doExport("HIP", "btn-export-hip"); }
 
 // === EXPORT RENDERER (unchanged layout) ===
 
@@ -1681,20 +1090,19 @@ function renderAndDownloadJpgFromExportData(data) {
   }
 }
 
-// === BOOT ===
-
-async function boot() {
-  try {
-    wireControls();
-    setupPlatePickerOverlay();
-    await loadState();
-  } catch (err) {
-    console.error(err);
-    setStatus("Error: " + (err.message || err));
-  }
-}
+// --- BOOT ---
 
 document.addEventListener("DOMContentLoaded", () => {
   setupMobileInputTweaks();
-  boot();
+  wireControls();
+  setupPlatePickerOverlay();
+  loadState();
+
+  // Navigation protection
+  window.addEventListener("beforeunload", (e) => {
+    if (hasUnsavedChanges) {
+      e.preventDefault();
+      e.returnValue = '';
+    }
+  });
 });
